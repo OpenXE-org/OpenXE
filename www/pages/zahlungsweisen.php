@@ -840,31 +840,10 @@ class Zahlungsweisen {
     $input['automatischbezahltverbindlichkeit'] = (int)$this->app->Secure->GetPOST('automatischbezahltverbindlichkeit');
     $input['verhalten'] = $this->app->Secure->GetPOST('verhalten', null, '', $escapeString);
     $input['UNTDID4461'] = $this->app->Secure->GetPOST('UNTDID4461', null, '', $escapeString);
+    $input['konto'] = $this->app->erp->ReplaceKonto(true, $this->app->Secure->GetPOST('konto', null, '', $escapeString), true);
     $input['modul'] = $this->app->Secure->GetPOST('selmodul', null, '', $escapeString);
     $input['freitext'] = $this->app->Secure->GetPOST('freitext', null, '', $escapeString);
-
     return $input;
-  }
-
-  /**
-   * @param array $input
-   */
-  public function SetInput($input): void
-  {
-    $this->app->Tpl->Set('BEZEICHNUNG', $input['bezeichnung']);
-    $this->app->Tpl->Set('TYPE', $input['type']);
-    $this->app->Tpl->Set('FREITEXT', $input['freitext']);
-    $this->app->Tpl->Set('PROJEKT', $input['projekt']);
-    $this->app->Tpl->Set('SELVERHALTEN', $this->VerhaltenSel($input['verhalten']));
-    if($input['aktiv']==1){
-      $this->app->Tpl->Set('AKTIV', 'checked');
-    }
-    if($input['automatischbezahlt']==1){
-      $this->app->Tpl->Set('AUTOMATISCHBEZAHLT', 'checked');
-    }
-    if($input['automatischbezahltverbindlichkeit']==1){
-      $this->app->Tpl->Set('AUTOMATISCHBEZAHLTVERBINDLICHKEIT', 'checked');
-    }
   }
 
   /**
@@ -1023,6 +1002,7 @@ class Zahlungsweisen {
             $paymentMethod->setAutoPayedLiability((bool)$input['automatischbezahltverbindlichkeit']);
             $paymentMethod->setPaymentBehavior($input['verhalten']);
             $paymentMethod->setUNTDID4461($input['UNTDID4461']);
+            $paymentMethod->setkonto($input['konto']);
             $this->service->update($paymentMethod);
 
             if($input['aktiv'] == 1){
@@ -1124,6 +1104,8 @@ class Zahlungsweisen {
       $freitext = $daten['freitext'];
       $verhalten = $daten['verhalten'];
       $UNTDID4461 = $daten['UNTDID4461'];
+      $konto = $daten['konto'];
+
       $projektname = $this->app->DB->Select(
         sprintf(
           'SELECT `abkuerzung` FROM `projekt` WHERE `id` = %d',
@@ -1148,6 +1130,8 @@ class Zahlungsweisen {
       $this->ZahlungsweisenSelModul($selModul)
     );
 
+    $this->app->YUI->AutoComplete('konto', 'konto', 1);
+
     $this->app->Tpl->Set('BEZEICHNUNG', $error == ''?$bezeichnung:$input['bezeichnung']);
     $this->app->Tpl->Set('FREITEXT', $error == ''?$freitext:$input['freitext']);
     $this->app->Tpl->Set('TYPE', $error == ''?$type:$input['type']);
@@ -1155,6 +1139,8 @@ class Zahlungsweisen {
 
     $this->app->Tpl->Set('SELVERHALTEN', $this->VerhaltenSel($error == ''?$verhalten:$input['verhalten']));
     $this->app->Tpl->Set('UNTDID4461', $this->app->erp->GetSelectAsso($this->getUNTDID4461codes(),$UNTDID4461?$UNTDID4461:58)); // 58 default, SEPA-Überweisung
+
+    $this->app->Tpl->Set('KONTO', $this->app->erp->ReplaceKonto(false, $daten['konto']));
 
     if(($error == '' && $aktiv == 1) || ($error != '' && $input['aktiv'])){
       $this->app->Tpl->Set('AKTIV', 'checked');

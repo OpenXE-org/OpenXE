@@ -31,6 +31,8 @@ final class PaymentMethodData
     private $paymentBehavior;
 
     private $UNTDID4461;
+    
+    private $konto;
 
     /** @var bool $autoPayed */
     private $autoPayed;
@@ -77,7 +79,8 @@ final class PaymentMethodData
         string $text,
         ?array $settings = [],
         bool $deleted = false,
-        $UNTDID4461 = null
+        $UNTDID4461 = null,
+        $konto = null,
     ) {
         self::ensureBehavior($paymentBehavior);
         $this->setName($name);
@@ -96,6 +99,7 @@ final class PaymentMethodData
         $this->settings = $settings;
         $this->deleted = $deleted;
         $this->UNTDID4461 = $UNTDID4461;
+        $this->konto = $konto;
     }
 
     /**
@@ -154,7 +158,8 @@ final class PaymentMethodData
             (string)$array['freitext'],
             $settings,
             (bool)$array['geloescht'],
-            $array['UNTDID4461']
+            $array['UNTDID4461'],
+            $array['konto'],
         );
 
         return $self;
@@ -173,6 +178,7 @@ final class PaymentMethodData
             'projekt'                           => $this->projectId,
             'verhalten'                         => $this->paymentBehavior,
             'UNTDID4461'                        => $this->UNTDID4461,
+            'konto'                             => $this->konto,
             'automatischbezahlt'                => (int)$this->autoPayed,
             'automatischbezahltverbindlichkeit' => (int)$this->autoPayedLiability,
             'freitext'                          => $this->text,
@@ -300,6 +306,26 @@ final class PaymentMethodData
     public function setUNTDID4461(string $UNTDID4461): void
     {
         $this->UNTDID4461 = $UNTDID4461;
+    }
+
+    /**
+     * @return string
+     */
+    public function getkonto(): int
+    {
+        return $this->konto;
+    }
+
+    /**
+     * @param string $paymentBehavior
+     *
+     * @throws InvalidArgumentException
+     *
+     * @return void
+     */
+    public function setkonto(int $konto): void
+    {
+        $this->konto = $konto;
     }
 
     /**

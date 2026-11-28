@@ -118371,6 +118371,17 @@
                     "Comment": ""
                 },
                 {
+                    "Field": "konto",
+                    "Type": "int",
+                    "Collation": "",
+                    "Null": "NO",
+                    "Key": "",
+                    "Default": null,
+                    "Extra": "",
+                    "Privileges": "select,insert,update,references",
+                    "Comment": ""
+                },
+                {
                     "Field": "einstellungen_json",
                     "Type": "text",
                     "Collation": "utf8mb3_general_ci",

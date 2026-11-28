@@ -43,7 +43,8 @@ final class PaymentMethodService
                 `automatischbezahlt`,
                 `automatischbezahltverbindlichkeit`,
                 `verhalten`,
-                `UNTDID4461`
+                `UNTDID4461`,
+                `konto`
             )
             VALUES (
                 :module,
@@ -58,6 +59,7 @@ final class PaymentMethodService
                 :auto_payed_liability,
                 :payment_behavior,
                 :UNTDID4461,
+                :konto
             )',
             [
                 'module'               => $paymentMethod->getModule(),
@@ -70,7 +72,8 @@ final class PaymentMethodService
                 'auto_payed'           => (int)$paymentMethod->isAutoPayed(),
                 'auto_payed_liability' => (int)$paymentMethod->isAutoPayedLiability(),
                 'payment_behavior'     => $paymentMethod->getPaymentBehavior(),
-                'UNTDID4461'           => $paymentMethod->getUNTDID4461()
+                'UNTDID4461'           => $paymentMethod->getUNTDID4461(),
+                'konto'                => $paymentMethod->konto()
             ]
         );
 
@@ -103,6 +106,7 @@ final class PaymentMethodService
                 `automatischbezahltverbindlichkeit` = :auto_payed_liability,
                 `verhalten` = :payment_behavior,
                 `UNTDID4461` = :UNTDID4461,
+                `konto` = :konto,
                 `geloescht` = :deleted
             WHERE `id` = :id',
             [
@@ -117,6 +121,7 @@ final class PaymentMethodService
                 'auto_payed_liability' => (int)$paymentMethod->isAutoPayedLiability(),
                 'payment_behavior'     => $paymentMethod->getPaymentBehavior(),
                 'UNTDID4461'           => $paymentMethod->getUNTDID4461(),
+                'konto'                => $paymentMethod->getkonto(),
                 'deleted'              => (int)$paymentMethod->isDeleted(),
                 'id'                   => $paymentMethodId,
             ]
