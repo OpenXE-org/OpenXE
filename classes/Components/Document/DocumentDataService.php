@@ -3,6 +3,7 @@
 namespace Xentral\Components\Document;
 
 use Exception;
+use Xentral\Modules\PaymentMethod\Data\PaymentMethodData;
 
 /**
  * Standardized Document Data and Calculation Service.
@@ -218,11 +219,18 @@ class DocumentDataService
         $zahlungsweise = strtolower(trim($kopf['zahlungsweise'] ?? ''));
         $paymentMethodService = $this->app->Container->get('PaymentMethodService');
         $zahlungsweiseData = $paymentMethodService->getFromShortname($kopf['zahlungsweise']);
-        $kopf['payment_means_code'] = $zahlungsweiseData['UNTDID4461'];
+        $kopf['zahlungsweise'] = array('name' => $kopf['zahlungsweise']);
+        $kopf['zahlungsweise']['code'] = $zahlungsweiseData['UNTDID4461'];
+
+        // Add payment account
+        if ($this->app->erp->getZahlungsweisenUNTDID4461codes()[$zahlungsweiseData['UNTDID4461']]['type'] = PaymentMethodData::PaymentMethodClassCreditTransfer) {
+            $payment_account = $this->app->erp->getPaymentAccount($zahlungsweiseData['konto']);
+            $kopf['zahlungsweise']['konto'] = $payment_account;
+        }
 
         // Get generated text for payment terms
         $paymenttext = $this->app->erp->Zahlungsweisetext($doctype, $id);
-        $kopf['paymenttext'] = $paymenttext;
+        $kopf['zahlungsweise']['text'] = $paymenttext;
 
         // Calculate due date if available
         if (!empty($kopf['datum']) && isset($kopf['zahlungszieltage']) && $kopf['zahlungszieltage'] !== '') {

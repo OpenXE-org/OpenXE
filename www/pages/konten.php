@@ -14,7 +14,7 @@ class Konten {
             return;
 
         $this->app->ActionHandlerInit($this);
-        $this->app->ActionHandler("list", "konten_list");        
+        $this->app->ActionHandler("list", "konten_list");
         $this->app->ActionHandler("create", "konten_edit"); // This automatically adds a "New" button
         $this->app->ActionHandler("edit", "konten_edit");
         $this->app->ActionHandler("delete", "konten_delete");
@@ -34,7 +34,7 @@ class Konten {
                 $width = array('1%','1%','10%'); // Fill out manually later
 
                 // columns that are aligned right (numbers etc)
-                // $alignright = array(4,5,6,7,8); 
+                // $alignright = array(4,5,6,7,8);
 
                 $findcols = array('k.id','k.id','k.bezeichnung', 'k.kurzbezeichnung', 'k.type', 'p.abkuerzung', ' k.aktiv','k.id');
                 $searchsql = array('k.bezeichnung', 'k.kurzbezeichnung', 'k.datevkonto', 'k.blz', 'k.konto', 'k.swift', 'k.iban', 'k.inhaber', 'k.firma','p.abkuerzung');
@@ -46,20 +46,20 @@ class Konten {
 
                 $menu = "<table cellpadding=0 cellspacing=0><tr><td nowrap>" . "<a href=\"index.php?module=konten&action=edit&id=%value%\"><img src=\"./themes/{$app->Conf->WFconf['defaulttheme']}/images/edit.svg\" border=\"0\"></a>&nbsp;<a href=\"#\" onclick=DeleteDialog(\"index.php?module=konten&action=delete&id=%value%\");>" . "<img src=\"themes/{$app->Conf->WFconf['defaulttheme']}/images/delete.svg\" border=\"0\"></a>" . "</td></tr></table>";
 
-                $sql = "SELECT SQL_CALC_FOUND_ROWS 
+                $sql = "SELECT SQL_CALC_FOUND_ROWS
                             k.id,
                             $dropnbox,
                             k.bezeichnung,
                             k.kurzbezeichnung,
-                            k.type,                            
+                            k.type,
                             p.abkuerzung,
                             k.aktiv,
-                            k.id 
-                        FROM 
+                            k.id
+                        FROM
                             konten k
-                        LEFT JOIN 
+                        LEFT JOIN
                             projekt p
-                        ON 
+                        ON
                             p.id = k.projekt    ";
 
                 $where = " k.aktiv = 1 ";
@@ -76,9 +76,9 @@ class Konten {
                                          else
                                          oMoreData' . $r . $name . ' = 1;
 
-                                         $(\'#' . $name . '\').dataTable().fnFilter( 
+                                         $(\'#' . $name . '\').dataTable().fnFilter(
                                            \'\',
-                                           i, 
+                                           i,
                                            0,0
                                            );
                                          }
@@ -108,7 +108,7 @@ class Konten {
         }
         return $erg;
     }
-    
+
     function konten_list() {
         $this->app->erp->MenuEintrag("index.php?module=konten&action=list", "&Uuml;bersicht");
         $this->app->erp->MenuEintrag("index.php?module=konten&action=create", "Neu anlegen");
@@ -117,31 +117,31 @@ class Konten {
 
         $this->app->YUI->TableSearch('TAB1', 'konten_list', "show", "", "", basename(__FILE__), __CLASS__);
         $this->app->Tpl->Parse('PAGE', "konten_list.tpl");
-    }    
+    }
 
     public function konten_delete() {
         $id = (int) $this->app->Secure->GetGET('id');
-        
-        $this->app->DB->Delete("UPDATE `konten` SET `aktiv` = 0 WHERE `id` = '{$id}'");        
-        $this->app->Tpl->Set('MESSAGE', "<div class=\"info\">Der Eintrag wurde deaktiviert.</div>");        
+
+        $this->app->DB->Delete("UPDATE `konten` SET `aktiv` = 0 WHERE `id` = '{$id}'");
+        $this->app->Tpl->Set('MESSAGE', "<div class=\"info\">Der Eintrag wurde deaktiviert.</div>");
 
         $this->konten_list();
-    } 
+    }
 
     /*
      * Edit konten item
      * If id is empty, create a new one
      */
-        
+
     function konten_edit() {
         $id = $this->app->Secure->GetGET('id');
-        
+
         // Check if other users are editing this id
         if($this->app->erp->DisableModul('artikel',$id))
         {
           return;
-        }   
-              
+        }
+
         $this->app->Tpl->Set('ID', $id);
 
         $this->app->erp->MenuEintrag("index.php?module=konten&action=edit&id=$id", "Details");
@@ -149,24 +149,24 @@ class Konten {
         $id = $this->app->Secure->GetGET('id');
         $input = $this->GetInput();
         $submit = $this->app->Secure->GetPOST('submit');
-                
+
         if (empty($id)) {
             // New item
             $id = 'NULL';
-        } 
+        }
 
         if ($submit != '')
         {
 
             // Write to database
-            
+
             // Add checks here
             $input['projekt'] = $this->app->erp->ReplaceProjekt(true,$input['projekt'],true);
 
             $columns = "id, ";
             $values = "$id, ";
             $update = "";
-    
+
             $fix = "";
 
             foreach ($input as $key => $value) {
@@ -195,22 +195,22 @@ class Konten {
             }
         }
 
-    
+
         // Load values again from database
 	$dropnbox = "'<img src=./themes/new/images/details_open.png class=details>' AS `open`, CONCAT('<input type=\"checkbox\" name=\"auswahl[]\" value=\"',k.id,'\" />') AS `auswahl`";
         $result = $this->app->DB->SelectArr("SELECT SQL_CALC_FOUND_ROWS k.id, $dropnbox, k.bezeichnung, k.kurzbezeichnung, k.type, k.erstezeile, k.datevkonto, k.blz, k.konto, k.swift, k.iban, k.lastschrift, k.hbci, k.hbcikennung, k.inhaber, k.aktiv, k.keineemail, k.firma, k.schreibbar, k.importletztenzeilenignorieren, k.liveimport, k.liveimport_passwort, k.liveimport_online, k.importtrennzeichen, k.codierung, k.importerstezeilenummer, k.importdatenmaskierung, k.importnullbytes, k.glaeubiger, k.geloescht, k.projekt, k.saldo_summieren, k.saldo_betrag, k.saldo_datum, k.importfelddatum, k.importfelddatumformat, k.importfelddatumformatausgabe, k.importfeldbetrag, k.importfeldbetragformat, k.importfeldbuchungstext, k.importfeldbuchungstextformat, k.importfeldwaehrung, k.importfeldwaehrungformat, k.importfeldhabensollkennung, k.importfeldkennunghaben, k.importfeldkennungsoll, k.importextrahabensoll, k.importfeldhaben, k.importfeldsoll, k.cronjobaktiv, k.cronjobverbuchen, k.last_import, k.importperiode_in_hours, k.id FROM konten k"." WHERE id=$id");
 
         foreach ($result[0] as $key => $value) {
-            $this->app->Tpl->Set(strtoupper($key), $value);   
+            $this->app->Tpl->Set(strtoupper($key), $value);
         }
-             
+
         /*
          * Add displayed items later
-         * 
+         *
 
         $this->app->Tpl->Add('KURZUEBERSCHRIFT2', $email);
         $this->app->Tpl->Add('EMAIL', $email);
-        $this->app->Tpl->Add('ANGEZEIGTERNAME', $angezeigtername);         
+        $this->app->Tpl->Add('ANGEZEIGTERNAME', $angezeigtername);
          */
 
         $this->app->YUI->AutoComplete('projekt','projektname',1);
@@ -231,7 +231,7 @@ class Konten {
     public function GetInput(): array {
         $input = array();
         //$input['EMAIL'] = $this->app->Secure->GetPOST('email');
-        
+
         $input['bezeichnung'] = $this->app->Secure->GetPOST('bezeichnung');
 	    $input['kurzbezeichnung'] = $this->app->Secure->GetPOST('kurzbezeichnung');
 	    $input['type'] = $this->app->Secure->GetPOST('type');
@@ -290,8 +290,8 @@ class Konten {
      * Set all fields in the page corresponding to $input
      */
     function SetInput($input) {
-        // $this->app->Tpl->Set('EMAIL', $input['email']);        
-        
+        // $this->app->Tpl->Set('EMAIL', $input['email']);
+
         $this->app->Tpl->Set('BEZEICHNUNG', $input['bezeichnung']);
 	    $this->app->Tpl->Set('KURZBEZEICHNUNG', $input['kurzbezeichnung']);
 	    $this->app->Tpl->Set('TYPE', $input['type']);
@@ -344,6 +344,22 @@ class Konten {
 	    $this->app->Tpl->Set('LAST_IMPORT', $input['last_import']);
 	    $this->app->Tpl->Set('IMPORTPERIODE_IN_HOURS', $input['importperiode_in_hours']);
 	
+    }
+
+    /*
+        Only bank transfer for now, can be extended later for other types
+    */
+
+    function getPaymentAccount($id) {
+        $data = $this->app->DB->SelectRow("SELECT * FROM konten WHERE id = ".$id);
+
+        return (
+            [
+                'institut' => $data['swift'],
+                'name' => $data['inhaber'],
+                'id' => $data['iban']
+            ]
+        );
     }
 
 }

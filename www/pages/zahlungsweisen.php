@@ -1,13 +1,13 @@
 <?php
 /*
 **** COPYRIGHT & LICENSE NOTICE *** DO NOT REMOVE ****
-* 
+*
 * Xentral (c) Xentral ERP Sorftware GmbH, Fuggerstrasse 11, D-86150 Augsburg, * Germany 2019
 *
-* This file is licensed under the Embedded Projects General Public License *Version 3.1. 
+* This file is licensed under the Embedded Projects General Public License *Version 3.1.
 *
-* You should have received a copy of this license from your vendor and/or *along with this file; If not, please visit www.wawision.de/Lizenzhinweis 
-* to obtain the text of the corresponding license version.  
+* You should have received a copy of this license from your vendor and/or *along with this file; If not, please visit www.wawision.de/Lizenzhinweis
+* to obtain the text of the corresponding license version.
 *
 **** END OF COPYRIGHT & LICENSE NOTICE *** DO NOT REMOVE ****
 */
@@ -75,10 +75,10 @@ class Zahlungsweisen {
         // SQL statement
         $sql = 'SELECT SQL_CALC_FOUND_ROWS k.id, '
           .$app->YUI->Stroke('!k.aktiv', 'k.bezeichnung').','
-          .$app->YUI->Stroke('!k.aktiv', 'k.type')." as typ, 
-        if(k.projekt > 0,p.abkuerzung,''), 
-          if(k.automatischbezahlt,'Ja',''),k.verhalten,k.modul, k.id 
-          FROM `zahlungsweisen` AS `k` 
+          .$app->YUI->Stroke('!k.aktiv', 'k.type')." as typ,
+        if(k.projekt > 0,p.abkuerzung,''),
+          if(k.automatischbezahlt,'Ja',''),k.verhalten,k.modul, k.id
+          FROM `zahlungsweisen` AS `k`
           LEFT JOIN `projekt` AS `p` ON p.id=k.projekt";
         $where = ' k.geloescht!=1 '.$app->erp->ProjektRechte();
       break;
@@ -412,9 +412,9 @@ class Zahlungsweisen {
       [0=>''],
       $this->app->DB->SelectPairs(
         sprintf(
-          'SELECT p.id, p.abkuerzung 
-          FROM `projekt` AS `p` 
-          WHERE p.geloescht = 0 %s 
+          'SELECT p.id, p.abkuerzung
+          FROM `projekt` AS `p`
+          WHERE p.geloescht = 0 %s
           ORDER BY p.abkuerzung',
           $this->app->erp->ProjektRechte()
         )
@@ -705,7 +705,7 @@ class Zahlungsweisen {
       return $this->HandleSaveAssistantAjaxAction();
     }
     $module = $this->getApps($this->app->Secure->GetPOST('val'));
-    
+
     if($this->app->Secure->GetGET('auswahl')) {
       //$bezeichnung = $this->app->Secure->GetPOST('bezeichnung');
       $auswahlmodul = $this->app->Secure->GetGET('auswahl');
@@ -733,10 +733,10 @@ class Zahlungsweisen {
         $_bezeichnung = $bezeichnung;
         while($this->app->DB->Select(
           sprintf(
-            "SELECT `id` 
-            FROM `zahlungsweisen` 
-            WHERE `type` = '%s' 
-            OR `bezeichnung` = '%s' 
+            "SELECT `id`
+            FROM `zahlungsweisen`
+            WHERE `type` = '%s'
+            OR `bezeichnung` = '%s'
             LIMIT 1",
             $this->app->DB->real_escape_string($type), $this->app->DB->real_escape_string($bezeichnung)
           )
@@ -861,31 +861,31 @@ class Zahlungsweisen {
   public function getUNTDID4461codes(): array
   {
     return [
-        null => '',
-        1 => 'Nicht definiert',
-        10 => 'Barzahlung',
-        20 => 'Scheck',
-        30 => 'Überweisung (allgemein)',
-        31 => 'Lastschrift (allgemein)',
-        42 => 'Banküberweisung (international)',
-        48 => 'Kartenzahlung',
-        54 => 'Kreditkarte',
-        55 => 'Debitkarte',
-        57 => 'Dauerauftrag',
-        58 => 'SEPA-Überweisung',
-        59 => 'SEPA-Lastschrift',
-        68 => 'Online-Zahlung',
-        'ZZZ' => 'Sonstige'
+        null => ['name' => '', 'type' => PaymentMethodData::PaymentMethodClassNone],
+        1 => ['name' => 'Nicht definiert', 'type' => PaymentMethodData::PaymentMethodClassNone],
+        10 => ['name' => 'Barzahlung', 'type' => PaymentMethodData::PaymentMethodClassNone],
+        20 => ['name' => 'Scheck', 'type' => PaymentMethodData::PaymentMethodClassNone],
+        30 => ['name' => 'Überweisung (allgemein)', 'type' => PaymentMethodData::PaymentMethodClassCreditTransfer],
+        31 => ['name' => 'Lastschrift (allgemein)', 'type' => PaymentMethodData::PaymentMethodClassDirectDebit],
+        42 => ['name' => 'Banküberweisung (international)', 'type' => PaymentMethodData::PaymentMethodClassCreditTransfer],
+        48 => ['name' => 'Kartenzahlung', 'type' => PaymentMethodData::PaymentMethodClassNone],
+        54 => ['name' => 'Kreditkarte', 'type' => PaymentMethodData::PaymentMethodClassNone],
+        55 => ['name' => 'Debitkarte', 'type' => PaymentMethodData::PaymentMethodClassDirectDebit],
+        57 => ['name' => 'Dauerauftrag', 'type' => PaymentMethodData::PaymentMethodClassNone],
+        58 => ['name' => 'SEPA-Überweisung', 'type' => PaymentMethodData::PaymentMethodClassCreditTransfer],
+        59 => ['name' => 'SEPA-Lastschrift', 'type' => PaymentMethodData::PaymentMethodClassDirectDebit],
+        68 => ['name' => 'Online-Zahlung', 'type' => PaymentMethodData::PaymentMethodClassNone],
+        'ZZZ' => ['name' => 'Sonstige', 'type' => PaymentMethodData::PaymentMethodClassNone]
     ];
   }
 
   function getZahlungsweisenModule($zahlungsweise, $projekt) {
     $zahlungsweisenmodule = $this->app->DB->SelectRow(
       "SELECT id, modul, verhalten, UNTDID4461
-        FROM zahlungsweisen 
+        FROM zahlungsweisen
         WHERE type = '".$this->app->DB->real_escape_string($zahlungsweise)."' AND
-          (projekt = '$projekt' OR projekt = 0) 
-        ORDER BY projekt = '$projekt' DESC 
+          (projekt = '$projekt' OR projekt = 0)
+        ORDER BY projekt = '$projekt' DESC
         LIMIT 1"
     );
     return($zahlungsweisenmodule);
@@ -928,7 +928,7 @@ class Zahlungsweisen {
 
     return $ret;
   }
-  
+
   public function ZahlungsweisenEdit()
   {
     $id = (int)$this->app->Secure->GetGET('id');
@@ -954,7 +954,7 @@ class Zahlungsweisen {
         }
         else{
           if($error == ''){
-        
+
             $projektid = $this->app->DB->Select(
               sprintf(
                 "SELECT `id` FROM `projekt` WHERE `abkuerzung` = '%s' LIMIT 1",
@@ -1046,7 +1046,7 @@ class Zahlungsweisen {
               )
             );
           }
-          
+
           while(
             $this->app->DB->Select(
               sprintf(
@@ -1094,7 +1094,7 @@ class Zahlungsweisen {
 
     if(!empty($daten)) {
       $this->app->erp->Headlines('',$daten['bezeichnung']);
-      $this->app->Tpl->Set('AKTMODUL', $daten['modul']);               
+      $this->app->Tpl->Set('AKTMODUL', $daten['modul']);
       $bezeichnung = $daten['bezeichnung'];
       $type = $daten['type'];
       $projekt = $daten['projekt'];
@@ -1138,7 +1138,10 @@ class Zahlungsweisen {
     $this->app->Tpl->Set('PROJEKT', $error == ''?$projektname:$input['projekt']);
 
     $this->app->Tpl->Set('SELVERHALTEN', $this->VerhaltenSel($error == ''?$verhalten:$input['verhalten']));
-    $this->app->Tpl->Set('UNTDID4461', $this->app->erp->GetSelectAsso($this->getUNTDID4461codes(),$UNTDID4461?$UNTDID4461:58)); // 58 default, SEPA-Überweisung
+
+    $UNTDID4461codes = $this->getUNTDID4461codes();
+    $UNTDID4461array = array_combine(array_keys($UNTDID4461codes),array_column($UNTDID4461codes, 'name'));
+    $this->app->Tpl->Set('UNTDID4461', $this->app->erp->GetSelectAsso($UNTDID4461array,$UNTDID4461?$UNTDID4461:58)); // 58 default, SEPA-Überweisung
 
     $this->app->Tpl->Set('KONTO', $this->app->erp->ReplaceKonto(false, $daten['konto']));
 
@@ -1152,7 +1155,7 @@ class Zahlungsweisen {
       ||  ($error != '' && $input['automatischbezahltverbindlichkeit'])){
       $this->app->Tpl->Set('AUTOMATISCHBEZAHLTVERBINDLICHKEIT', 'checked');
     }
-    
+
     $modus = 'show';
     $error = '';
     if($id) {

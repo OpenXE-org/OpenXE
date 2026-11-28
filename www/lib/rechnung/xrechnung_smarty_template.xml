@@ -144,24 +144,20 @@
     </cac:Delivery>
 {/if}
     <cac:PaymentMeans>
-        <cbc:PaymentMeansCode>{$rechnung.kopf.payment_means_code}</cbc:PaymentMeansCode>
-{if !empty($rechnung.rechnungssteller.iban)}
+        <cbc:PaymentMeansCode>{$rechnung.kopf.zahlungsweise.code}</cbc:PaymentMeansCode>
+{if !empty($rechnung.kopf.zahlungsweise.konto)}
         <cac:PayeeFinancialAccount>
-            <cbc:ID><![CDATA[{$rechnung.rechnungssteller.iban}]]></cbc:ID>
-{if !empty($rechnung.rechnungssteller.name)}
-            <cbc:Name><![CDATA[{$rechnung.rechnungssteller.name}]]></cbc:Name>
-{/if}
-{if !empty($rechnung.rechnungssteller.bic)}
+            <cbc:ID><![CDATA[{$rechnung.kopf.zahlungsweise.konto.id}]]></cbc:ID>
+            <cbc:Name><![CDATA[{$rechnung.kopf.zahlungsweise.konto.name}]]></cbc:Name>
             <cac:FinancialInstitutionBranch>
-                <cbc:ID><![CDATA[{$rechnung.rechnungssteller.bic}]]></cbc:ID>
+                <cbc:ID><![CDATA[{$rechnung.kopf.zahlungsweise.konto.institut}]]></cbc:ID>
             </cac:FinancialInstitutionBranch>
-{/if}
         </cac:PayeeFinancialAccount>
 {/if}
     </cac:PaymentMeans>
-{if !empty($rechnung.kopf.paymenttext)}
+{if !empty($rechnung.kopf.zahlungsweise.text)}
     <cac:PaymentTerms>
-        <cbc:Note><![CDATA[{$rechnung.kopf.paymenttext}]]></cbc:Note>
+        <cbc:Note><![CDATA[{$rechnung.kopf.zahlungsweise.text}]]></cbc:Note>
     </cac:PaymentTerms>
 {/if}
     <cac:TaxTotal>

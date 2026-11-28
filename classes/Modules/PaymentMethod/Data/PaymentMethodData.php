@@ -31,7 +31,7 @@ final class PaymentMethodData
     private $paymentBehavior;
 
     private $UNTDID4461;
-    
+
     private $konto;
 
     /** @var bool $autoPayed */
@@ -48,6 +48,11 @@ final class PaymentMethodData
 
     /** @var bool $deleted */
     private $deleted;
+
+    const PaymentMethodClassNone = 0;
+    const PaymentMethodClassCreditTransfer = 1;
+    const PaymentMethodClassDirectDebit = 2;
+    const PaymentMethodClassCreditCard = 3;
 
     /**
      * PaymentMethod constructor.

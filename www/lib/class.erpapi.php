@@ -39485,6 +39485,22 @@ function Firmendaten($field,$projekt="")
         return array();
     }
 
+    function getZahlungsweisenUNTDID4461codes() {
+        $obj = $this->app->erp->LoadModul('zahlungsweisen');
+        if(!empty($obj) && method_exists($obj, 'getUNTDID4461codes')) {
+          return $obj->getUNTDID4461codes($zahlungsweise, $projekt);
+        }
+        return array();
+    }
+
+    function getPaymentAccount($id) {
+        $obj = $this->app->erp->LoadModul('konten');
+        if(!empty($obj) && method_exists($obj, 'getpaymentaccount')) {
+          return $obj->getpaymentaccount($id);
+        }
+        return array();
+    }
+
 } // END erpAPI
 
 
