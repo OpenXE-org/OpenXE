@@ -38,7 +38,7 @@ class Kontoauszuege {
                 // columns that are aligned right (numbers etc)
                 // $alignright = array(4,5,6,7,8); sdds
 
-                $findcols = array('k.bezeichnung', 'k.kurzbezeichnung', 'k.type', 'k.kontostand','ka.datum', 'k.id');
+                $findcols = array('k.bezeichnung', 'k.kurzbezeichnung', 'k.type', 'SUM(COALESCE(ka.soll,0))+k.saldo_betrag','ka.importdatum', 'k.id');
                 $searchsql = array('k.bezeichnung', 'k.kurzbezeichnung', 'k.datevkonto', 'k.blz', 'k.konto', 'k.swift', 'k.iban', 'k.inhaber', 'k.firma','p.abkuerzung');
 
                 $defaultorder = 1;
@@ -46,7 +46,7 @@ class Kontoauszuege {
 
 //                $sumcol = array(5);
 
-		$dropnbox = "'<img src=./themes/new/images/details_open.png class=details>' AS `open`, CONCAT('<input type=\"checkbox\" name=\"auswahl[]\" value=\"',k.id,'\" />') AS `auswahl`";
+		        $dropnbox = "'<img src=./themes/new/images/details_open.png class=details>' AS `open`, CONCAT('<input type=\"checkbox\" name=\"auswahl[]\" value=\"',k.id,'\" />') AS `auswahl`";
 
                 $menu = "<table cellpadding=0 cellspacing=0><tr><td nowrap>" . "<a href=\"index.php?module=kontoauszuege&action=listentries&kid=%value%\"><img src=\"./themes/{$app->Conf->WFconf['defaulttheme']}/images/edit.svg\" border=\"0\"></a></td></tr></table>";                            
 
@@ -63,7 +63,7 @@ class Kontoauszuege {
                             k.kurzbezeichnung,
                             ".$this->app->erp->FormatUCfirst('k.type').",
                             ".$this->app->erp->FormatMenge('SUM(COALESCE(ka.soll,0))+k.saldo_betrag',2)." AS kontostand,
-                            ".$this->app->erp->FormatDatetime("MIN(ka.importdatum)")." AS datum,
+                            ".$this->app->erp->FormatDatetime("MAX(ka.importdatum)")." AS datum,
                             k.id
                         FROM
                             konten k
