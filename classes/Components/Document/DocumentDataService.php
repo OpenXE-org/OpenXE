@@ -223,7 +223,7 @@ class DocumentDataService
         $kopf['zahlungsweise']['code'] = $zahlungsweiseData['UNTDID4461'];
 
         // Add payment account
-        if ($this->app->erp->getZahlungsweisenUNTDID4461codes()[$zahlungsweiseData['UNTDID4461']]['type'] = PaymentMethodData::PaymentMethodClassCreditTransfer) {
+        if ($this->app->erp->getZahlungsweisenUNTDID4461codes()[$zahlungsweiseData['UNTDID4461']]['type'] === PaymentMethodData::PaymentMethodClassCreditTransfer) {
             $payment_account = $this->app->erp->getPaymentAccount($zahlungsweiseData['konto']);
             $kopf['zahlungsweise']['konto'] = $payment_account;
         }
