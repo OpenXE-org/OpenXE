@@ -1348,6 +1348,9 @@ class Rechnung extends GenRechnung
         $this->remove_html_entities_from_array($belegdata);
         $this->remove_CDATA_fragments_from_array($belegdata);
 
+        $docService = new \Xentral\Components\Document\DocumentDataService($this->app);
+        $belegdata = $docService->prepareElectronicInvoiceData($belegdata);
+
         if ($json) {
             $headers[] = 'Content-type:text/plain';
             $headers[] = 'Content-Disposition: attachment;filename='.$filename.'.json';
@@ -1365,8 +1368,6 @@ class Rechnung extends GenRechnung
                 $template = file_get_contents($defaultTemplate);
             }
             // Validierung der Belegvollstaendigkeit gemaess E-Rechnungsvorgaben (keine stillen Fallbacks)
-            $validationErrors = [];
-            $docService = new \Xentral\Components\Document\DocumentDataService($this->app);
             $validationErrors = $docService->validateElectronicInvoiceData($belegdata);
 
             if (!empty($validationErrors)) {
@@ -1382,9 +1383,9 @@ class Rechnung extends GenRechnung
         }
 
         if ($returnvalue) {
-            $result['title'] = 'Rechnung '.$result['kopf']['belegnr'];
+            $result['title'] = 'Rechnung '.$belegdata['kopf']['belegnr'];
             $result['filename'] = $filename;
-            $result['xml'] = $output;
+            $result['xml'] = $output ?? '';
             return($result);
         } else if ($result['success']) {
             foreach ($headers as $header) {
@@ -2313,7 +2314,7 @@ class Rechnung extends GenRechnung
                 LIMIT 1"
               );
 
-              if((($checkpapier !=1) || $erechnung) &&
+              if((($checkpapier !=1) || $xmlrechnung) &&
                 $this->app->DB->Select(
                   "SELECT r.id
                   FROM rechnung AS r
@@ -2325,7 +2326,7 @@ class Rechnung extends GenRechnung
                 $this->app->erp->RechnungArchivieren($v);
                 $this->app->erp->Rechnungsmail($v);
               }
-              else if($checkpapier && $drucker && !$erechnung) {
+              else if($checkpapier && $drucker && !$xmlrechnung) {
                 $this->app->erp->RechnungArchivieren($v);
                 $projekt = $this->app->DB->Select(
                   "SELECT projekt FROM rechnung WHERE id='$v' LIMIT 1"

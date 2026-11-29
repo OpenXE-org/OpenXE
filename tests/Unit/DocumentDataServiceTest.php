@@ -41,6 +41,9 @@ class DocumentDataServiceTest
         $this->testBestellungCalculation();
         $this->testXRechnungTemplateRendering();
         $this->testElectronicInvoiceValidation();
+        $this->testLineLevelAllowanceChargeDiscounts();
+        $this->testHiddenPositionsAndOrphanedTaxGroups();
+        $this->testWhitespaceTrimmingBuyerContactAndUnitCodes();
 
         echo "----------------------------------------------------\n";
         echo "Tests completed: {$this->passed} passed, {$this->failed} failed.\n";
@@ -430,13 +433,22 @@ class DocumentDataServiceTest
             'belegnr' => '400001',
             'datum' => '2026-09-25',
             'waehrung' => 'EUR',
-            'zahlungsweise' => 'rechnung',
+            'zahlungsweise' => [
+                'name' => 'rechnung',
+                'code' => '58',
+                'konto' => [
+                    'id' => 'DE89370400440532013000',
+                    'name' => 'OpenXE Tech GmbH',
+                    'institut' => 'BYLADEM1001',
+                ],
+                'text' => 'Rechnung zahlbar innerhalb von 14 Tagen.',
+            ],
             'zahlungszieltage' => 14,
-            'payment_means_code' => '58',
             'faelligkeitsdatum' => '2026-10-09',
             'leitwegid' => '04011000-12345-67',
             'ihrebestellnummer' => 'PO-9988',
             'bearbeiter' => 'Max Mustermann',
+            'ansprechpartner' => 'Frau Erika Muster',
             'name' => 'Kunden AG',
             'strasse' => 'Kundenweg 2',
             'plz' => '10115',
@@ -454,7 +466,7 @@ class DocumentDataServiceTest
             'ustid' => 'DE987654321',
             'iban' => 'DE89370400440532013000',
             'bic' => 'BYLADEM1001',
-            'email' => 'rechnung@openxe-tech.de',
+            'emailadresseempfang' => 'rechnung@openxe-tech.de',
             'telefon' => '+49 89 1234567',
             'handelsregister' => 'HRB 123456',
             'amtsgericht' => 'Amtsgericht Muenchen',
@@ -590,7 +602,7 @@ class DocumentDataServiceTest
             'rechnungssteller' => [
                 'name' => 'Firma GmbH',
                 'land' => 'DE',
-                'email' => '', // Missing!
+                'emailadresseempfang' => '', // Missing!
             ]
         ];
 
@@ -614,12 +626,306 @@ class DocumentDataServiceTest
                 'plz' => '80331',
                 'ort' => 'Muenchen',
                 'land' => 'DE',
-                'email' => 'buchhaltung@firma.de',
+                'emailadresseempfang' => 'buchhaltung@firma.de',
             ]
         ];
 
         $errorsComplete = $this->service->validateElectronicInvoiceData($completeData);
         $this->assert(empty($errorsComplete), 'Passes validation when all mandatory fields are present');
+    }
+
+    /**
+     * Helper to render the XRechnung Smarty template into XML + DOMDocument.
+     */
+    private function renderXRechnungXml(array $data): array
+    {
+        require_once __DIR__ . '/../../vendor/smarty/smarty/libs/Smarty.class.php';
+
+        $templatePath = __DIR__ . '/../../www/lib/rechnung/xrechnung_smarty_template.xml';
+        $template = file_get_contents($templatePath);
+
+        $smarty = new Smarty();
+        $tmpDir = sys_get_temp_dir() . '/smarty_unit_test_' . uniqid();
+        mkdir($tmpDir, 0777, true);
+        $smarty->setCompileDir($tmpDir);
+        $smarty->assign('rechnung', $data);
+        $xml = $smarty->fetch('string:' . $template);
+
+        $files = glob($tmpDir . '/*');
+        if (is_array($files)) {
+            foreach ($files as $f) {
+                unlink($f);
+            }
+        }
+        rmdir($tmpDir);
+
+        $dom = new DOMDocument();
+        $valid = $dom->loadXML($xml);
+        return ['xml' => $xml, 'dom' => $dom, 'valid' => $valid];
+    }
+
+    /**
+     * Scenario 16: Line-level discounts and surcharges via cac:InvoiceLine/cac:AllowanceCharge (BG-27 / BG-28).
+     */
+    public function testLineLevelAllowanceChargeDiscounts()
+    {
+        echo "\nTest 16: Line-Level AllowanceCharge Discounts & Surcharges (BG-27 / BG-28)\n";
+
+        $kopf = [
+            'id' => 16,
+            'belegnr' => '400016',
+            'datum' => '2026-11-29',
+            'waehrung' => 'EUR',
+            'zahlungsweise' => [
+                'name' => 'rechnung',
+                'code' => '58',
+                'konto' => ['id' => 'DE89370400440532013000', 'name' => 'Firma GmbH', 'institut' => 'BYLADEM1001'],
+                'text' => 'Zahlbar sofort',
+            ],
+            'name' => 'Kunde AG',
+            'strasse' => 'Testweg 1',
+            'plz' => '10115',
+            'ort' => 'Berlin',
+            'land' => 'DE',
+        ];
+        $rechnungssteller = [
+            'name' => 'Firma GmbH',
+            'strasse' => 'Hauptstr. 1',
+            'plz' => '80331',
+            'ort' => 'Muenchen',
+            'land' => 'DE',
+            'ustid' => 'DE987654321',
+            'emailadresseempfang' => 'buchhaltung@firma.de',
+        ];
+
+        $positions = [
+            // Pos 1: 15% discount on 3 * 9.99 = 29.97 -> Allowance 4.50 -> LineNet 25.47
+            ['id' => 1, 'menge' => 3, 'preis' => 9.99, 'rabatt' => 15, 'steuersatz' => 19.0, 'bezeichnung' => 'Rabatt-Artikel', 'einheit' => 'Stk'],
+            // Pos 2: -10% (surcharge) on 2 * 50.00 = 100.00 -> Charge 10.00 -> LineNet 110.00
+            ['id' => 2, 'menge' => 2, 'preis' => 50.00, 'rabatt' => -10, 'steuersatz' => 19.0, 'bezeichnung' => 'Zuschlag-Artikel', 'einheit' => 'Stk'],
+            // Pos 3: Negative qty with 10% discount -> NO AllowanceCharge, PriceAmount = discounted 45.00
+            ['id' => 3, 'menge' => -2, 'preis' => 50.00, 'rabatt' => 10, 'steuersatz' => 19.0, 'bezeichnung' => 'Storno-Position', 'einheit' => 'Stk'],
+            // Pos 4: No discount
+            ['id' => 4, 'menge' => 1, 'preis' => 20.00, 'rabatt' => 0, 'steuersatz' => 19.0, 'bezeichnung' => 'Normal-Artikel', 'einheit' => 'Stk'],
+        ];
+
+        $calc = $this->service->calculateDocument('rechnung', $kopf, $positions);
+
+        // Verify Pos 1 arithmetic (PEPPOL-EN16931-R041 & R120)
+        $p1 = $calc['positionen'][0];
+        $this->assert($p1['rabatt_ausweisen'] === true, 'Pos 1 emits BG-27 AllowanceCharge');
+        $this->assert($p1['rabatt_ist_zuschlag'] === false, 'Pos 1 is Allowance (ChargeIndicator=false)');
+        $this->assertEquals(29.97, $p1['rabatt_basis'], 'Pos 1 BaseAmount is 29.97');
+        $this->assertEquals(4.50, $p1['rabatt_betrag'], 'Pos 1 Allowance Amount is 4.50 (R041: 29.97 * 15%)');
+        $this->assertEquals(25.47, $p1['umsatz_netto_gesamt'], 'Pos 1 LineExtensionAmount is 25.47 (R120: 3 * 9.99 - 4.50)');
+        $this->assertEquals(9.99, $p1['xml_price_amount'], 'Pos 1 BT-146 PriceAmount is un-discounted 9.99');
+
+        // Verify Pos 2 surcharge (BG-28)
+        $p2 = $calc['positionen'][1];
+        $this->assert($p2['rabatt_ausweisen'] === true, 'Pos 2 emits BG-28 AllowanceCharge');
+        $this->assert($p2['rabatt_ist_zuschlag'] === true, 'Pos 2 is Charge (ChargeIndicator=true)');
+        $this->assertEquals(10.00, $p2['rabatt_betrag'], 'Pos 2 Charge Amount is 10.00');
+        $this->assertEquals(110.00, $p2['umsatz_netto_gesamt'], 'Pos 2 LineExtensionAmount is 110.00');
+        $this->assertEquals(50.00, $p2['xml_price_amount'], 'Pos 2 BT-146 PriceAmount is un-discounted 50.00');
+
+        // Verify Pos 3 negative quantity avoids negative AllowanceCharge
+        $p3 = $calc['positionen'][2];
+        $this->assert($p3['rabatt_ausweisen'] === false, 'Pos 3 negative qty suppresses AllowanceCharge');
+        $this->assertEquals(45.00, $p3['xml_price_amount'], 'Pos 3 BT-146 PriceAmount uses discounted 45.00');
+        $this->assertEquals(-90.00, $p3['umsatz_netto_gesamt'], 'Pos 3 LineExtensionAmount is -90.00');
+
+        // Verify Pos 4 no discount
+        $p4 = $calc['positionen'][3];
+        $this->assert($p4['rabatt_ausweisen'] === false, 'Pos 4 without discount has no AllowanceCharge');
+
+        // Render XML and verify UBL 2.1 structure and element ordering
+        $data = [
+            'doctype' => 'rechnung',
+            'id' => 16,
+            'kopf' => $kopf,
+            'rechnungssteller' => $rechnungssteller,
+            'adresse' => [],
+            'positionen' => $calc['positionen'],
+            'steuern' => $calc['steuern'],
+            'summen' => $calc['summen'],
+        ];
+        $rendered = $this->renderXRechnungXml($data);
+        $this->assert($rendered['valid'], 'Rendered XRechnung with AllowanceCharge is well-formed XML');
+
+        /** @var DOMDocument $dom */
+        $dom = $rendered['dom'];
+        $lines = $dom->getElementsByTagName('InvoiceLine');
+        $this->assertEquals(4, $lines->length, 'All 4 InvoiceLines rendered');
+
+        // Check XSD child order on Pos 1: LineExtensionAmount -> AllowanceCharge -> Item -> Price
+        $childNames = [];
+        foreach ($lines->item(0)->childNodes as $child) {
+            if ($child->nodeType === XML_ELEMENT_NODE) {
+                $childNames[] = $child->localName;
+            }
+        }
+        $idxLineExt = array_search('LineExtensionAmount', $childNames, true);
+        $idxAllowance = array_search('AllowanceCharge', $childNames, true);
+        $idxItem = array_search('Item', $childNames, true);
+        $idxPrice = array_search('Price', $childNames, true);
+        $this->assert(
+            $idxLineExt !== false && $idxAllowance !== false && $idxItem !== false && $idxPrice !== false
+            && $idxLineExt < $idxAllowance && $idxAllowance < $idxItem && $idxItem < $idxPrice,
+            'Pos 1 obeys strict UBL 2.1 XSD sequence (LineExtensionAmount < AllowanceCharge < Item < Price)'
+        );
+
+        // Verify AllowanceCharge content on Pos 1 & Pos 2
+        $ac1 = $lines->item(0)->getElementsByTagName('AllowanceCharge')->item(0);
+        $this->assertEquals('false', $ac1->getElementsByTagName('ChargeIndicator')->item(0)->nodeValue, 'Pos 1 ChargeIndicator is false');
+        $this->assertEquals('95', $ac1->getElementsByTagName('AllowanceChargeReasonCode')->item(0)->nodeValue, 'Pos 1 ReasonCode is 95');
+        $this->assertEquals('15.00', $ac1->getElementsByTagName('MultiplierFactorNumeric')->item(0)->nodeValue, 'Pos 1 MultiplierFactorNumeric is 15.00');
+        $this->assertEquals('4.50', $ac1->getElementsByTagName('Amount')->item(0)->nodeValue, 'Pos 1 Allowance Amount is 4.50');
+        $this->assertEquals('29.97', $ac1->getElementsByTagName('BaseAmount')->item(0)->nodeValue, 'Pos 1 BaseAmount is 29.97');
+        $this->assertEquals('9.9900', $lines->item(0)->getElementsByTagName('PriceAmount')->item(0)->nodeValue, 'Pos 1 XML PriceAmount is 9.9900');
+
+        $ac2 = $lines->item(1)->getElementsByTagName('AllowanceCharge')->item(0);
+        $this->assertEquals('true', $ac2->getElementsByTagName('ChargeIndicator')->item(0)->nodeValue, 'Pos 2 ChargeIndicator is true');
+        $this->assertEquals(0, $ac2->getElementsByTagName('AllowanceChargeReasonCode')->length, 'Pos 2 Charge does not use Allowance code 95');
+        $this->assertEquals('Zuschlag', $ac2->getElementsByTagName('AllowanceChargeReason')->item(0)->nodeValue, 'Pos 2 Reason is Zuschlag (BR-CO-24)');
+
+        $this->assertEquals(0, $lines->item(2)->getElementsByTagName('AllowanceCharge')->length, 'Pos 3 negative qty has no AllowanceCharge');
+        $this->assertEquals('45.0000', $lines->item(2)->getElementsByTagName('PriceAmount')->item(0)->nodeValue, 'Pos 3 XML PriceAmount is 45.0000');
+        $this->assertEquals(0, $lines->item(3)->getElementsByTagName('AllowanceCharge')->length, 'Pos 4 has no AllowanceCharge');
+    }
+
+    /**
+     * Scenario 17: Hidden PDF positions, recursive BOM filtering, and orphaned tax group pruning (PR #326).
+     */
+    public function testHiddenPositionsAndOrphanedTaxGroups()
+    {
+        echo "\nTest 17: Hidden Positions, Recursive BOMs & Orphaned Tax Groups (BR-CO-10 / BR-S-08 / BR-16)\n";
+
+        $kopf = ['waehrung' => 'EUR'];
+        $positions = [
+            // Visible BOM parent (hides sub-items)
+            ['id' => 1, 'artikel' => 100, 'keineeinzelartikelanzeigen' => 1, 'explodiert_parent_artikel' => 0, 'ausblenden_im_pdf' => 0, 'menge' => 1, 'preis' => 200.00, 'rabatt' => 0, 'steuersatz' => 19.0, 'bezeichnung' => 'Bundle Hauptartikel'],
+            // Hidden BOM child (0.00) -> should be removed
+            ['id' => 2, 'artikel' => 101, 'keineeinzelartikelanzeigen' => 0, 'explodiert_parent_artikel' => 100, 'ausblenden_im_pdf' => 0, 'menge' => 2, 'preis' => 0.00, 'rabatt' => 0, 'steuersatz' => 19.0, 'bezeichnung' => 'Unterartikel Ebene 1'],
+            // Nested BOM grandchild (0.00) -> should also be removed recursively
+            ['id' => 3, 'artikel' => 102, 'keineeinzelartikelanzeigen' => 0, 'explodiert_parent_artikel' => 101, 'ausblenden_im_pdf' => 0, 'menge' => 1, 'preis' => 0.00, 'rabatt' => 0, 'steuersatz' => 19.0, 'bezeichnung' => 'Unterartikel Ebene 2'],
+            // Hidden position with 0.00 and different tax rate (7%) -> removed + orphaned 7% tax group pruned
+            ['id' => 4, 'artikel' => 103, 'keineeinzelartikelanzeigen' => 0, 'explodiert_parent_artikel' => 0, 'ausblenden_im_pdf' => 1, 'menge' => 1, 'preis' => 0.00, 'rabatt' => 0, 'steuersatz' => 7.0, 'bezeichnung' => 'Versteckte Infozeile'],
+            // Hidden position WITH non-zero amount -> MUST be kept so totals still match (BR-CO-10)
+            ['id' => 5, 'artikel' => 104, 'keineeinzelartikelanzeigen' => 0, 'explodiert_parent_artikel' => 0, 'ausblenden_im_pdf' => 1, 'menge' => 1, 'preis' => 50.00, 'rabatt' => 0, 'steuersatz' => 19.0, 'bezeichnung' => 'Versteckte Betragszeile'],
+        ];
+
+        $calc = $this->service->calculateDocument('rechnung', $kopf, $positions);
+        $prepared = $this->service->prepareElectronicInvoiceData([
+            'kopf' => $kopf,
+            'positionen' => $calc['positionen'],
+            'steuern' => $calc['steuern'],
+            'summen' => $calc['summen'],
+        ]);
+
+        $this->assertEquals(2, count($prepared['positionen']), 'Filtered down to 2 positions (BOM parent + hidden non-zero line)');
+        $this->assertEquals('Bundle Hauptartikel', $prepared['positionen'][0]['bezeichnung'], 'Re-indexed position 0 is BOM parent');
+        $this->assertEquals('Versteckte Betragszeile', $prepared['positionen'][1]['bezeichnung'], 'Hidden position with non-zero amount is preserved');
+        $this->assertEquals(1, count($prepared['steuern']), 'Orphaned 0.00 7% tax group pruned (BR-S-08)');
+        $this->assertEquals(19.0, $prepared['steuern'][0]['prozent'], 'Remaining tax group is 19%');
+
+        // Edge case BR-16: if all positions are hidden with 0.00, keep original list so invoice isn't empty
+        $allHidden = $this->service->calculateDocument('rechnung', $kopf, [
+            ['id' => 1, 'artikel' => 200, 'ausblenden_im_pdf' => 1, 'menge' => 1, 'preis' => 0.00, 'rabatt' => 0, 'steuersatz' => 19.0, 'bezeichnung' => 'Einzige Position'],
+        ]);
+        $preparedAllHidden = $this->service->prepareElectronicInvoiceData([
+            'kopf' => $kopf,
+            'positionen' => $allHidden['positionen'],
+            'steuern' => $allHidden['steuern'],
+            'summen' => $allHidden['summen'],
+        ]);
+        $this->assertEquals(1, count($preparedAllHidden['positionen']), 'BR-16: Never drops all positions from invoice');
+    }
+
+    /**
+     * Scenario 18: Whitespace/NBSP trimming (PEPPOL-EN16931-R008), Buyer Contact (BT-56), Buyer ID (BT-46), direct UN/ECE codes.
+     */
+    public function testWhitespaceTrimmingBuyerContactAndUnitCodes()
+    {
+        echo "\nTest 18: NBSP Trimming, Buyer Contact (BT-56), Buyer ID (BT-46) & Direct UN/ECE Codes\n";
+
+        $kopf = [
+            'id' => 18,
+            'belegnr' => '400018',
+            'datum' => '2026-11-29',
+            'waehrung' => 'EUR',
+            'zahlungsweise' => ['name' => 'bar', 'code' => '10', 'text' => 'Bar bezahlt'],
+            'kopftext' => " \xC2\xA0 \t ",
+            'freitext' => "\xC2\xA0",
+            'ansprechpartner' => " \xC2\xA0 Frau Erika Muster \xC2\xA0 ",
+            'name' => 'Privatkunde GmbH',
+            'strasse' => 'Musterstr. 5',
+            'plz' => '50667',
+            'ort' => 'Koeln',
+            'land' => 'DE',
+        ];
+        $rechnungssteller = [
+            'name' => 'Firma GmbH',
+            'strasse' => 'Hauptstr. 1',
+            'plz' => '80331',
+            'ort' => 'Muenchen',
+            'land' => 'DE',
+            'ustid' => 'DE987654321',
+            'emailadresseempfang' => 'buchhaltung@firma.de',
+        ];
+        $positions = [
+            [
+                'id' => 1,
+                'menge' => 1,
+                'preis' => 100.00,
+                'rabatt' => 0,
+                'steuersatz' => 19.0,
+                'bezeichnung' => 'Produkt ohne echte Beschreibung',
+                'beschreibung' => " \xC2\xA0 \n \xC2\xA0 ",
+                'einheit' => 'H87',
+            ],
+        ];
+
+        $calc = $this->service->calculateDocument('rechnung', $kopf, $positions);
+        $data = $this->service->prepareElectronicInvoiceData([
+            'doctype' => 'rechnung',
+            'id' => 18,
+            'kopf' => $kopf,
+            'rechnungssteller' => $rechnungssteller,
+            'adresse' => [], // No kundennummer!
+            'positionen' => $calc['positionen'],
+            'steuern' => $calc['steuern'],
+            'summen' => $calc['summen'],
+        ]);
+
+        $this->assertEquals('', $data['positionen'][0]['beschreibung'], 'NBSP-only position description trimmed to empty');
+        $this->assertEquals('', $data['kopf']['kopftext'], 'NBSP-only kopftext trimmed to empty');
+        $this->assertEquals('Frau Erika Muster', $data['kopf']['ansprechpartner'], 'Buyer contact trimmed cleanly');
+
+        $rendered = $this->renderXRechnungXml($data);
+        $this->assert($rendered['valid'], 'Rendered XML is well-formed');
+
+        /** @var DOMDocument $dom */
+        $dom = $rendered['dom'];
+
+        // Verify no empty Note or Description emitted (PEPPOL-EN16931-R008)
+        $line = $dom->getElementsByTagName('InvoiceLine')->item(0);
+        $this->assertEquals(0, $line->getElementsByTagName('Note')->length, 'No empty InvoiceLine/Note emitted for NBSP-only beschreibung');
+        $this->assertEquals(0, $line->getElementsByTagName('Description')->length, 'No empty Item/Description emitted for NBSP-only beschreibung');
+
+        // Verify BT-46 omitted when kundennummer missing, and BT-56 Contact emitted
+        $customerParty = $dom->getElementsByTagName('AccountingCustomerParty')->item(0);
+        $this->assertEquals(0, $customerParty->getElementsByTagName('PartyIdentification')->length, 'BT-46 PartyIdentification omitted when kundennummer is empty');
+        $customerContacts = $customerParty->getElementsByTagName('Contact');
+        $this->assertEquals(1, $customerContacts->length, 'BT-56 Buyer Contact emitted');
+        $this->assertEquals('Frau Erika Muster', $customerContacts->item(0)->getElementsByTagName('Name')->item(0)->nodeValue, 'BT-56 Buyer Contact Name matches ansprechpartner');
+
+        // Verify direct UN/ECE Rec 20 codes
+        $this->assertEquals('H87', $this->service->determineUnitCode('H87'), 'Direct UN/ECE code H87 preserved');
+        $this->assertEquals('KGM', $this->service->determineUnitCode('KGM'), 'Direct UN/ECE code KGM preserved');
+        $this->assertEquals('MTR', $this->service->determineUnitCode('MTR'), 'Direct UN/ECE code MTR preserved');
+        $this->assertEquals('LTR', $this->service->determineUnitCode('LTR'), 'Direct UN/ECE code LTR preserved');
+        $this->assertEquals('WEE', $this->service->determineUnitCode('WEE'), 'Direct UN/ECE code WEE preserved');
+        $this->assertEquals('XPP', $this->service->determineUnitCode('XPP'), 'Direct UN/ECE code XPP preserved');
     }
 }
 

@@ -39488,7 +39488,7 @@ function Firmendaten($field,$projekt="")
     function getZahlungsweisenUNTDID4461codes() {
         $obj = $this->app->erp->LoadModul('zahlungsweisen');
         if(!empty($obj) && method_exists($obj, 'getUNTDID4461codes')) {
-          return $obj->getUNTDID4461codes($zahlungsweise, $projekt);
+          return $obj->getUNTDID4461codes();
         }
         return array();
     }

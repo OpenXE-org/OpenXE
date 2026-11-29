@@ -92,9 +92,11 @@
 {elseif !empty($rechnung.kopf.email) or !empty($rechnung.adresse.email)}
             <cbc:EndpointID schemeID="EM"><![CDATA[{if !empty($rechnung.kopf.email)}{$rechnung.kopf.email}{else}{$rechnung.adresse.email}{/if}]]></cbc:EndpointID>
 {/if}
+{if !empty($rechnung.kopf.kundennummer) or !empty($rechnung.adresse.kundennummer)}
             <cac:PartyIdentification>
-                <cbc:ID><![CDATA[{if !empty($rechnung.kopf.kundennummer)}{$rechnung.kopf.kundennummer}{elseif !empty($rechnung.adresse.kundennummer)}{$rechnung.adresse.kundennummer}{else}{$rechnung.kopf.name}{/if}]]></cbc:ID>
+                <cbc:ID><![CDATA[{if !empty($rechnung.kopf.kundennummer)}{$rechnung.kopf.kundennummer}{else}{$rechnung.adresse.kundennummer}{/if}]]></cbc:ID>
             </cac:PartyIdentification>
+{/if}
             <cac:PostalAddress>
                 <cbc:StreetName><![CDATA[{$rechnung.kopf.strasse}]]></cbc:StreetName>
                 <cbc:CityName><![CDATA[{$rechnung.kopf.ort}]]></cbc:CityName>
@@ -114,6 +116,11 @@
             <cac:PartyLegalEntity>
                 <cbc:RegistrationName><![CDATA[{$rechnung.kopf.name}]]></cbc:RegistrationName>
             </cac:PartyLegalEntity>
+{if !empty($rechnung.kopf.ansprechpartner)}
+            <cac:Contact>
+                <cbc:Name><![CDATA[{$rechnung.kopf.ansprechpartner}]]></cbc:Name>
+            </cac:Contact>
+{/if}
         </cac:Party>
     </cac:AccountingCustomerParty>
 {if !empty($rechnung.lieferschein)}
@@ -199,6 +206,20 @@
 {/if}
         <cbc:InvoicedQuantity unitCode="{$position.unit_code|default:'C62'}">{$position.menge}</cbc:InvoicedQuantity>
         <cbc:LineExtensionAmount currencyID="{$rechnung.kopf.waehrung}">{$position.umsatz_netto_gesamt|string_format:"%.2f"}</cbc:LineExtensionAmount>
+{if !empty($position.rabatt_ausweisen)}
+        <cac:AllowanceCharge>
+            <cbc:ChargeIndicator>{if !empty($position.rabatt_ist_zuschlag)}true{else}false{/if}</cbc:ChargeIndicator>
+{if empty($position.rabatt_ist_zuschlag)}
+            <cbc:AllowanceChargeReasonCode>95</cbc:AllowanceChargeReasonCode>
+            <cbc:AllowanceChargeReason>Rabatt</cbc:AllowanceChargeReason>
+{else}
+            <cbc:AllowanceChargeReason>Zuschlag</cbc:AllowanceChargeReason>
+{/if}
+            <cbc:MultiplierFactorNumeric>{$position.rabatt_prozent|string_format:"%.2f"}</cbc:MultiplierFactorNumeric>
+            <cbc:Amount currencyID="{$rechnung.kopf.waehrung}">{$position.rabatt_betrag|string_format:"%.2f"}</cbc:Amount>
+            <cbc:BaseAmount currencyID="{$rechnung.kopf.waehrung}">{$position.rabatt_basis|string_format:"%.2f"}</cbc:BaseAmount>
+        </cac:AllowanceCharge>
+{/if}
         <cac:Item>
 {if !empty($position.beschreibung)}
             <cbc:Description><![CDATA[{$position.beschreibung}]]></cbc:Description>
@@ -223,7 +244,7 @@
             </cac:ClassifiedTaxCategory>
         </cac:Item>
         <cac:Price>
-            <cbc:PriceAmount currencyID="{$rechnung.kopf.waehrung}">{$position.umsatz_netto_einzeln|string_format:"%.4f"}</cbc:PriceAmount>
+            <cbc:PriceAmount currencyID="{$rechnung.kopf.waehrung}">{$position.xml_price_amount|string_format:"%.4f"}</cbc:PriceAmount>
         </cac:Price>
     </cac:InvoiceLine>
 {/foreach}
