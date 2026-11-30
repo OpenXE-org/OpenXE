@@ -60,8 +60,11 @@ class Lager extends GenLager {
         case 'inventurwert':
             return("if (art.inventurekaktiv,'I','E')");
         break;
-        default:
+        case 'inventurkalkwert':
+            return("if (art.inventurekaktiv,'I',if (art.verwendeberechneterek,'K','E'))");
+        break;
         case 'letzterek':
+        default:
             return("'E'");
         break;
         }
@@ -76,19 +79,18 @@ class Lager extends GenLager {
   {
     switch($typ)
     {
-        case 'letzterek':
-          return "ek.preis";
+        case 'kalkulierterek':
+          return "if(ifnull(art.verwendeberechneterek,0) <> 0,art.berechneterek,ek.preis)";
         break;
         case 'inventurwert':
           return "if(ifnull(art.inventurekaktiv,0) <> 0,art.inventurek,ek.preis)";
         break;
+        case 'inventurkalkwert':
+          return "if(ifnull(art.inventurekaktiv,0) <> 0,art.inventurek,if(ifnull(art.verwendeberechneterek,0) <> 0,art.berechneterek,ek.preis))";
+        break;
+        case 'letzterek':
         default:
-          return "
-            if(ifnull(art.verwendeberechneterek,0) <> 0,art.berechneterek
-              ,
-              ek.preis
-            )
-          ";
+          return "ek.preis";
         break;
     }
   }
@@ -1754,6 +1756,11 @@ class Lager extends GenLager {
     $this->app->User->SetParameter('datum', $datum);
 
     $preisart = $this->app->Secure->GetPOST('preisart');
+
+    if (empty($preisart)) {
+        $preisart = "inventurkalkwert";
+    }
+
     $this->app->User->SetParameter('preisart', $preisart);
 
     $sperrlager_nicht_bewerten = $this->app->Secure->GetPOST('sperrlager_nicht_bewerten');
@@ -1777,7 +1784,6 @@ class Lager extends GenLager {
     $this->app->YUI->TableSearch('TAB1', 'lager_wert', 'show','','',basename(__FILE__), __CLASS__);
     $this->app->Tpl->Parse('PAGE','lager_wert.tpl');
   }
-
 
   public function LagerBuchenZwischenlagerDelete()
   {

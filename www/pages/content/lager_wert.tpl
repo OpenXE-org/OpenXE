@@ -38,6 +38,7 @@
                     <option value="letzterek" [LETZTEREK]>{|EK aus Einkaufspreisen|}</option>
                     <option value="kalkulierterek" [KALKULIERTEREK]>{|Kalkulierter EK (wenn vorhanden)|}</option>
                     <option value="inventurwert" [INVENTURWERT]>{|Inventurwert (wenn vorhanden)|}</option>
+                    <option value="inventurkalkwert" [INVENTURKALKWERT]>{|Inventurwert oder Kalkulierter EK (wenn vorhanden)|}</option>
                   </select>
                 </td>
             <td>
