@@ -323,7 +323,7 @@ class Lager extends GenLager {
 
         // Column 14 is invisible, reason unknown, as a workaround there is one dummy column
 
-        $heading = array('Datum','Artikel-Nr.','Artikel','Herstellernummer','Artikelkategorie','Lager','Adresse','Lagerplatz','gesp.','Adresse','Menge','Gewicht','Volumen','Preistyp','','EK-Preis','W&auml;hrung','Kurs', 'Gesamt','');
+        $heading = array('Datum','Artikel-Nr.','Artikel','Herstellernummer','Artikelkategorie','Lager','Adresse','Lagerplatz','gesp.','Adresse','Menge','Gewicht','Volumen','Hidden','Preistyp','EK-Preis','W&auml;hrung','Kurs', 'Gesamt','');
         $width = array(  '5%',   '5%',         '20%',    '10%',             '10%', ' 5%',     '5%'        ,'5%',   '1%',     '5%',   '5%',     '1%',     '1%',      '','1%',      '1%',          '1%',   '1%',    '1%');
         $findcols = array('lw.datum','art.nummer','art.name_de','art.herstellernummer','(select bezeichnung from artikelkategorien where id=(select SUBSTRING_INDEX(SUBSTRING_INDEX(art.typ, \'kat\', 1), \'_\', 1) as type from artikel where id=art.id))', 'lagername','lageradressename', 'lagerplatzname','lagerplatz.sperrlager','lagerplatzadressename','lw.menge',$colgewicht,$colvolumen);
 
@@ -346,8 +346,8 @@ class Lager extends GenLager {
             $gesamtcol = "if (lagerplatz.lagerplatzadresse OR lagerplatz.lageradresse,0,".$gesamtcol.")";
         }
 
+        $findcols[] = 'art.id'; // Hidden
         $findcols[] = self::PreisTypErgebnis($preisart);
-        $findcols[] = 'art.id'; // Dummy
         $findcols[] = self::EinzelPreis($preisart);
         $findcols[] = 'waehrung';
         $findcols[] = 'kurs';
@@ -524,8 +524,8 @@ class Lager extends GenLager {
                             ".$app->erp->FormatMenge('lw.menge',2).",
                             ".$app->erp->FormatPreis($colgewicht,2).",
                             ".$app->erp->FormatPreis($colvolumen,2)." as menge,
-                            ".self::PreisTypErgebnis($preisart)." as preisart,
                             '',
+                            ".self::PreisTypErgebnis($preisart)." as preisart,
                             if(isnull(".$preisfinal."),'',".$app->erp->FormatPreis($preisfinal,2).") AS preisfinal,
                             ".self::Waehrung($preisart)." AS waehrungfinal,
                             ".$kurs." AS kurs,
