@@ -5157,8 +5157,6 @@ function AdresseBelege()
   $von = $this->app->User->GetParameter("adresse_belege_von");
   $bis = $this->app->User->GetParameter("adresse_belege_bis");
 
-    echo("cmd $cmd");
-
   if($cmd == 'kundensaldodatumsrelevant'){
     $von = $this->app->Secure->GetGET("von");
     $bis = $this->app->Secure->GetGET("bis");
