@@ -327,8 +327,7 @@ class Lager extends GenLager {
         $width = array(  '5%',   '5%',         '20%',    '10%',             '10%', ' 5%',     '5%'        ,'5%',   '1%',     '5%',   '5%',     '1%',     '1%',      '','1%',      '1%',          '1%',   '1%',    '1%');
         $findcols = array('lw.datum','art.nummer','art.name_de','(select bezeichnung from artikelkategorien where id=(select SUBSTRING_INDEX(SUBSTRING_INDEX(art.typ, \'kat\', 1), \'_\', 1) as type from artikel where id=art.id))', 'lagername','lageradressename', 'lagerplatzname','lagerplatz.sperrlager','lagerplatzadressename','lw.menge',$colgewicht,$colvolumen);
 
-
-        $preisfinal = "if (isnull(".self::EinzelPreis($preisart)."),'',".$app->erp->FormatPreis(self::EinzelPreis($preisart),2).")";
+        $preisfinal = self::EinzelPreis($preisart);
 
         if ($preiseineuro) {
             $preisEUR = "($preisfinal*if((SELECT waehrungfinal) = 'EUR' OR (SELECT waehrungfinal) = NULL,1,kurs))";
@@ -526,7 +525,7 @@ class Lager extends GenLager {
                             ".$app->erp->FormatPreis($colvolumen,2)." as menge,
                             ".self::PreisTypErgebnis($preisart)." as preisart,
                             '',
-                            $preisfinal AS preisfinal,
+                            if(isnull(".$preisfinal."),'',".$app->erp->FormatPreis($preisfinal,2).") AS preisfinal,
                             ".self::Waehrung($preisart)." AS waehrungfinal,
                             ".$kurs." AS kurs,
                             ".$app->erp->FormatPreis($gesamtcol,2)." as gesamt,
