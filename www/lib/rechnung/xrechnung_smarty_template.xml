@@ -152,13 +152,17 @@
 {/if}
     <cac:PaymentMeans>
         <cbc:PaymentMeansCode>{$rechnung.kopf.zahlungsweise.code}</cbc:PaymentMeansCode>
-{if !empty($rechnung.kopf.zahlungsweise.konto)}
+{if !empty($rechnung.kopf.zahlungsweise.konto.id)}
         <cac:PayeeFinancialAccount>
             <cbc:ID><![CDATA[{$rechnung.kopf.zahlungsweise.konto.id}]]></cbc:ID>
+{if !empty($rechnung.kopf.zahlungsweise.konto.name)}
             <cbc:Name><![CDATA[{$rechnung.kopf.zahlungsweise.konto.name}]]></cbc:Name>
+{/if}
+{if !empty($rechnung.kopf.zahlungsweise.konto.institut)}
             <cac:FinancialInstitutionBranch>
                 <cbc:ID><![CDATA[{$rechnung.kopf.zahlungsweise.konto.institut}]]></cbc:ID>
             </cac:FinancialInstitutionBranch>
+{/if}
         </cac:PayeeFinancialAccount>
 {/if}
     </cac:PaymentMeans>
@@ -215,9 +219,13 @@
 {else}
             <cbc:AllowanceChargeReason>Zuschlag</cbc:AllowanceChargeReason>
 {/if}
+{if !empty($position.rabatt_prozent_ausweisen)}
             <cbc:MultiplierFactorNumeric>{$position.rabatt_prozent|string_format:"%.2f"}</cbc:MultiplierFactorNumeric>
+{/if}
             <cbc:Amount currencyID="{$rechnung.kopf.waehrung}">{$position.rabatt_betrag|string_format:"%.2f"}</cbc:Amount>
+{if !empty($position.rabatt_prozent_ausweisen)}
             <cbc:BaseAmount currencyID="{$rechnung.kopf.waehrung}">{$position.rabatt_basis|string_format:"%.2f"}</cbc:BaseAmount>
+{/if}
         </cac:AllowanceCharge>
 {/if}
         <cac:Item>

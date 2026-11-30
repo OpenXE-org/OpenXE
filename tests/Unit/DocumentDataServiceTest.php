@@ -590,7 +590,7 @@ class DocumentDataServiceTest
     {
         echo "\nTest 15: Electronic Invoice Validation (EN 16931 Mandatory Fields)\n";
 
-        // Incomplete data: missing customer country and supplier email
+        // Incomplete data: missing customer country, supplier email, and payment means code (BR-49)
         $incompleteData = [
             'kopf' => [
                 'name' => 'Kunde ohne Land',
@@ -598,6 +598,7 @@ class DocumentDataServiceTest
                 'plz' => '12345',
                 'ort' => 'Musterstadt',
                 'land' => '', // Missing!
+                'zahlungsweise' => ['name' => 'unbekannt', 'code' => ''], // Missing BT-81!
             ],
             'rechnungssteller' => [
                 'name' => 'Firma GmbH',
@@ -607,11 +608,38 @@ class DocumentDataServiceTest
         ];
 
         $errors = $this->service->validateElectronicInvoiceData($incompleteData);
-        $this->assert(count($errors) === 2, 'Detects 2 missing mandatory fields without silent fallback');
+        $this->assert(count($errors) === 3, 'Detects 3 missing mandatory fields without silent fallback');
         $this->assert(strpos(implode(' ', $errors), 'Land des Rechnungsempfaengers') !== false, 'Detects missing customer country');
         $this->assert(strpos(implode(' ', $errors), 'PEPPOL-EN16931-R020') !== false, 'Detects missing supplier email');
+        $this->assert(strpos(implode(' ', $errors), 'BR-49') !== false, 'Detects missing PaymentMeansCode (BR-49)');
 
-        // Complete data
+        // SEPA credit transfer (code 58) without payment account / IBAN (BR-61)
+        $missingIbanData = [
+            'kopf' => [
+                'name' => 'Kunde AG',
+                'strasse' => 'Musterweg 1',
+                'plz' => '12345',
+                'ort' => 'Musterstadt',
+                'land' => 'DE',
+                'zahlungsweise' => ['name' => 'rechnung', 'code' => '58'], // No konto.id!
+            ],
+            'rechnungssteller' => [
+                'name' => 'Firma GmbH',
+                'land' => 'DE',
+                'emailadresseempfang' => 'buchhaltung@firma.de',
+            ]
+        ];
+        $errorsMissingIban = $this->service->validateElectronicInvoiceData($missingIbanData);
+        $this->assert(count($errorsMissingIban) === 1, 'Detects missing payment account on SEPA credit transfer');
+        $this->assert(strpos($errorsMissingIban[0], 'BR-61') !== false, 'Reports BR-61 for missing IBAN on code 58');
+
+        // Cash payment (code 10) without payment account -> valid (BR-61 only applies to credit transfers)
+        $cashData = $missingIbanData;
+        $cashData['kopf']['zahlungsweise'] = ['name' => 'bar', 'code' => '10'];
+        $errorsCash = $this->service->validateElectronicInvoiceData($cashData);
+        $this->assert(empty($errorsCash), 'Cash payment (code 10) passes validation without bank account');
+
+        // Complete SEPA credit transfer data
         $completeData = [
             'kopf' => [
                 'name' => 'Kunde AG',
@@ -619,6 +647,11 @@ class DocumentDataServiceTest
                 'plz' => '12345',
                 'ort' => 'Musterstadt',
                 'land' => 'DE',
+                'zahlungsweise' => [
+                    'name' => 'rechnung',
+                    'code' => '58',
+                    'konto' => ['id' => 'DE89370400440532013000', 'name' => 'Firma GmbH', 'institut' => 'BYLADEM1001'],
+                ],
             ],
             'rechnungssteller' => [
                 'name' => 'Firma GmbH',
@@ -631,7 +664,7 @@ class DocumentDataServiceTest
         ];
 
         $errorsComplete = $this->service->validateElectronicInvoiceData($completeData);
-        $this->assert(empty($errorsComplete), 'Passes validation when all mandatory fields are present');
+        $this->assert(empty($errorsComplete), 'Passes validation when all mandatory fields and payment data are present');
     }
 
     /**
@@ -707,6 +740,9 @@ class DocumentDataServiceTest
             ['id' => 3, 'menge' => -2, 'preis' => 50.00, 'rabatt' => 10, 'steuersatz' => 19.0, 'bezeichnung' => 'Storno-Position', 'einheit' => 'Stk'],
             // Pos 4: No discount
             ['id' => 4, 'menge' => 1, 'preis' => 20.00, 'rabatt' => 0, 'steuersatz' => 19.0, 'bezeichnung' => 'Normal-Artikel', 'einheit' => 'Stk'],
+            // Pos 5: Unit-price rounding mismatch (100 * 1.05 EUR, 10% rabatt, DB stored 95.00 EUR -> diff 10.00 != 10.50)
+            // Must omit MultiplierFactorNumeric and BaseAmount to satisfy PEPPOL-EN16931-R040/R041 while keeping R120 exact.
+            ['id' => 5, 'menge' => 100, 'preis' => 1.05, 'rabatt' => 10, 'umsatz_netto_gesamt' => '95.00', 'steuersatz' => 19.0, 'bezeichnung' => 'Einzelpreisrundung', 'einheit' => 'Stk'],
         ];
 
         $calc = $this->service->calculateDocument('rechnung', $kopf, $positions);
@@ -714,6 +750,7 @@ class DocumentDataServiceTest
         // Verify Pos 1 arithmetic (PEPPOL-EN16931-R041 & R120)
         $p1 = $calc['positionen'][0];
         $this->assert($p1['rabatt_ausweisen'] === true, 'Pos 1 emits BG-27 AllowanceCharge');
+        $this->assert($p1['rabatt_prozent_ausweisen'] === true, 'Pos 1 emits MultiplierFactorNumeric + BaseAmount');
         $this->assert($p1['rabatt_ist_zuschlag'] === false, 'Pos 1 is Allowance (ChargeIndicator=false)');
         $this->assertEquals(29.97, $p1['rabatt_basis'], 'Pos 1 BaseAmount is 29.97');
         $this->assertEquals(4.50, $p1['rabatt_betrag'], 'Pos 1 Allowance Amount is 4.50 (R041: 29.97 * 15%)');
@@ -738,6 +775,14 @@ class DocumentDataServiceTest
         $p4 = $calc['positionen'][3];
         $this->assert($p4['rabatt_ausweisen'] === false, 'Pos 4 without discount has no AllowanceCharge');
 
+        // Verify Pos 5 unit-price rounding mismatch (PEPPOL-EN16931-R040)
+        $p5 = $calc['positionen'][4];
+        $this->assert($p5['rabatt_ausweisen'] === true, 'Pos 5 emits BG-27 AllowanceCharge with actual Amount');
+        $this->assert($p5['rabatt_prozent_ausweisen'] === false, 'Pos 5 omits MultiplierFactorNumeric + BaseAmount on R040 mismatch (10.00 != 10.50)');
+        $this->assertEquals(10.00, $p5['rabatt_betrag'], 'Pos 5 actual Allowance Amount is 10.00');
+        $this->assertEquals(95.00, $p5['umsatz_netto_gesamt'], 'Pos 5 LineExtensionAmount is 95.00');
+        $this->assertEquals(1.05, $p5['xml_price_amount'], 'Pos 5 BT-146 PriceAmount is 1.05');
+
         // Render XML and verify UBL 2.1 structure and element ordering
         $data = [
             'doctype' => 'rechnung',
@@ -755,7 +800,7 @@ class DocumentDataServiceTest
         /** @var DOMDocument $dom */
         $dom = $rendered['dom'];
         $lines = $dom->getElementsByTagName('InvoiceLine');
-        $this->assertEquals(4, $lines->length, 'All 4 InvoiceLines rendered');
+        $this->assertEquals(5, $lines->length, 'All 5 InvoiceLines rendered');
 
         // Check XSD child order on Pos 1: LineExtensionAmount -> AllowanceCharge -> Item -> Price
         $childNames = [];
@@ -791,6 +836,14 @@ class DocumentDataServiceTest
         $this->assertEquals(0, $lines->item(2)->getElementsByTagName('AllowanceCharge')->length, 'Pos 3 negative qty has no AllowanceCharge');
         $this->assertEquals('45.0000', $lines->item(2)->getElementsByTagName('PriceAmount')->item(0)->nodeValue, 'Pos 3 XML PriceAmount is 45.0000');
         $this->assertEquals(0, $lines->item(3)->getElementsByTagName('AllowanceCharge')->length, 'Pos 4 has no AllowanceCharge');
+
+        // Verify Pos 5 XML output (unit-price rounding mismatch -> Amount only, no MultiplierFactorNumeric/BaseAmount)
+        $ac5 = $lines->item(4)->getElementsByTagName('AllowanceCharge')->item(0);
+        $this->assertEquals('10.00', $ac5->getElementsByTagName('Amount')->item(0)->nodeValue, 'Pos 5 XML Allowance Amount is 10.00');
+        $this->assertEquals(0, $ac5->getElementsByTagName('MultiplierFactorNumeric')->length, 'Pos 5 XML omits MultiplierFactorNumeric (R040)');
+        $this->assertEquals(0, $ac5->getElementsByTagName('BaseAmount')->length, 'Pos 5 XML omits BaseAmount (R040)');
+        $this->assertEquals('1.0500', $lines->item(4)->getElementsByTagName('PriceAmount')->item(0)->nodeValue, 'Pos 5 XML PriceAmount is 1.0500');
+        $this->assertEquals('95.00', $lines->item(4)->getElementsByTagName('LineExtensionAmount')->item(0)->nodeValue, 'Pos 5 XML LineExtensionAmount is 95.00');
     }
 
     /**

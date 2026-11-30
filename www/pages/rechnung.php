@@ -1348,9 +1348,6 @@ class Rechnung extends GenRechnung
         $this->remove_html_entities_from_array($belegdata);
         $this->remove_CDATA_fragments_from_array($belegdata);
 
-        $docService = new \Xentral\Components\Document\DocumentDataService($this->app);
-        $belegdata = $docService->prepareElectronicInvoiceData($belegdata);
-
         if ($json) {
             $headers[] = 'Content-type:text/plain';
             $headers[] = 'Content-Disposition: attachment;filename='.$filename.'.json';
@@ -1367,7 +1364,9 @@ class Rechnung extends GenRechnung
                 $defaultTemplate = dirname(__DIR__) . '/lib/rechnung/xrechnung_smarty_template.xml';
                 $template = file_get_contents($defaultTemplate);
             }
-            // Validierung der Belegvollstaendigkeit gemaess E-Rechnungsvorgaben (keine stillen Fallbacks)
+            // XML-Aufbereitung (ausgeblendete 0-EUR-Positionen, Whitespace-Trimming) und EN-16931-Validierung
+            $docService = new \Xentral\Components\Document\DocumentDataService($this->app);
+            $belegdata = $docService->prepareElectronicInvoiceData($belegdata);
             $validationErrors = $docService->validateElectronicInvoiceData($belegdata);
 
             if (!empty($validationErrors)) {
@@ -2319,7 +2318,7 @@ class Rechnung extends GenRechnung
                   "SELECT r.id
                   FROM rechnung AS r
                   INNER JOIN adresse AS a ON r.adresse = a.id
-                  WHERE r.id = '$v' AND r.email <> '' OR a.email <> ''
+                  WHERE r.id = '$v' AND (r.email <> '' OR a.email <> '')
                   LIMIT 1"
                 )
               ) {

@@ -366,6 +366,7 @@ class DocumentDataService
                 && (float)$pos['umsatz_netto_gesamt'] != 0.0;
 
             $rabattAusweisen = false;
+            $rabattProzentAusweisen = false;
             $rabattIstZuschlag = false;
             $rabattProzent = 0.0;
             $rabattBasis = 0.0;
@@ -386,6 +387,11 @@ class DocumentDataService
                     if ($diff > 0.0) {
                         $rabattBetrag = $diff;
                         $rabattAusweisen = true;
+                        // Only emit MultiplierFactorNumeric + BaseAmount if Amount matches BaseAmount * Percent / 100
+                        // (PEPPOL-EN16931-R040/R041). When unit-price rounding causes a difference (e.g. 100 * 1.05 - 10% -> 95.00),
+                        // emit only the actual Amount so both R040 and R120 stay strictly valid.
+                        $expectedFromPercent = round($rabattBasis * ($rabattProzent / 100.0), 2);
+                        $rabattProzentAusweisen = (abs($rabattBetrag - $expectedFromPercent) < 0.005);
                     }
                 } else {
                     $rabattBetrag = round($rabattBasis * ($rabattProzent / 100.0), 2);
@@ -394,6 +400,7 @@ class DocumentDataService
                             ? round($rabattBasis + $rabattBetrag, 2)
                             : round($rabattBasis - $rabattBetrag, 2);
                         $rabattAusweisen = true;
+                        $rabattProzentAusweisen = true;
                     } else {
                         $lineNetAmount = round($menge * $netPriceUnitRounded, 2);
                     }
@@ -421,6 +428,7 @@ class DocumentDataService
             $pos['umsatz_netto_einzeln'] = $netPriceUnitRounded;
             $pos['xml_price_amount'] = $xmlPriceAmount;
             $pos['rabatt_ausweisen'] = $rabattAusweisen;
+            $pos['rabatt_prozent_ausweisen'] = $rabattProzentAusweisen;
             $pos['rabatt_ist_zuschlag'] = $rabattIstZuschlag;
             $pos['rabatt_prozent'] = $rabattProzent;
             $pos['rabatt_basis'] = $rabattBasis;
@@ -874,6 +882,18 @@ class DocumentDataService
         }
         if (empty($kopf['land'])) {
             $errors[] = 'Land des Rechnungsempfaengers fehlt.';
+        }
+
+        // Payment means validation (EN 16931 BR-49 / BR-61)
+        $zahlungsweise = is_array($kopf['zahlungsweise'] ?? null) ? $kopf['zahlungsweise'] : [];
+        $paymentCode = trim((string)($zahlungsweise['code'] ?? ''));
+        if ($paymentCode === '') {
+            $errors[] = 'Zahlungsart-Code (UNTDID4461 / BT-81) der Zahlungsweise fehlt (BR-49).';
+        } elseif (in_array($paymentCode, ['30', '42', '58'], true)) {
+            $accountId = trim((string)($zahlungsweise['konto']['id'] ?? ''));
+            if ($accountId === '') {
+                $errors[] = 'Zahlungskonto / IBAN (BT-84) fuer Ueberweisungs-Zahlungsweise fehlt (BR-61).';
+            }
         }
 
         return $errors;
