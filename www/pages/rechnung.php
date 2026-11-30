@@ -1393,7 +1393,7 @@ class Rechnung extends GenRechnung
             echo($output);
             $this->app->ExitXentral();
         } else {
-            throw new Exception("RechnungSmarty fehlgeschlagen. Fehler: ".implode($validationErrors));
+            throw new Exception("RechnungSmarty fehlgeschlagen. Fehler: ".implode('; ', $validationErrors));
         }
   }
 

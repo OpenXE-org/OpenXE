@@ -44,6 +44,7 @@ class DocumentDataServiceTest
         $this->testLineLevelAllowanceChargeDiscounts();
         $this->testHiddenPositionsAndOrphanedTaxGroups();
         $this->testWhitespaceTrimmingBuyerContactAndUnitCodes();
+        $this->testRobustnessUnknownPaymentMethodOptionalPositionsAndNbspMandatory();
 
         echo "----------------------------------------------------\n";
         echo "Tests completed: {$this->passed} passed, {$this->failed} failed.\n";
@@ -979,6 +980,119 @@ class DocumentDataServiceTest
         $this->assertEquals('LTR', $this->service->determineUnitCode('LTR'), 'Direct UN/ECE code LTR preserved');
         $this->assertEquals('WEE', $this->service->determineUnitCode('WEE'), 'Direct UN/ECE code WEE preserved');
         $this->assertEquals('XPP', $this->service->determineUnitCode('XPP'), 'Direct UN/ECE code XPP preserved');
+    }
+
+    /**
+     * Scenario 19: Robustness against unknown payment method exceptions (P1-1), optional/excluded XML filtering (P1-2),
+     * NBSP-only mandatory fields (P2-2), and central UNTDID4461 CreditTransfer registry lookup (P2-1).
+     */
+    public function testRobustnessUnknownPaymentMethodOptionalPositionsAndNbspMandatory()
+    {
+        echo "\nTest 19: Unknown PaymentMethod Exception, Optional/Excluded Lines & NBSP Mandatory Validation\n";
+
+        require_once __DIR__ . '/../../classes/Modules/PaymentMethod/Data/PaymentMethodData.php';
+
+        // 1) Mock app where PaymentMethodService::getFromShortname() throws an exception (legacy/unknown payment method)
+        $mockApp = new stdClass();
+        $mockApp->DB = new class {
+            public function SelectRow($sql) {
+                if (strpos($sql, 'FROM `rechnung`') !== false) {
+                    return [
+                        'id' => 99,
+                        'belegnr' => '400099',
+                        'datum' => '2026-11-30',
+                        'waehrung' => 'EUR',
+                        'zahlungsweise' => 'legacy_unbekannt',
+                        'name' => 'Test Kunde',
+                        'strasse' => 'Weg 1',
+                        'plz' => '10115',
+                        'ort' => 'Berlin',
+                        'land' => 'DE',
+                    ];
+                }
+                return [];
+            }
+            public function Select($sql) {
+                return '';
+            }
+            public function SelectArr($sql) {
+                return [
+                    ['id' => 1, 'menge' => 1, 'preis' => 100.00, 'rabatt' => 0, 'steuersatz' => 19.0, 'bezeichnung' => 'Pos 1'],
+                ];
+            }
+        };
+        $mockApp->Container = new class {
+            public function get($name) {
+                return new class {
+                    public function getFromShortname($shortname) {
+                        throw new RuntimeException("Payment method {$shortname} not found");
+                    }
+                };
+            }
+        };
+        $mockApp->erp = new class {
+            public function Firmendaten($key) {
+                $map = ['name' => 'Firma GmbH', 'land' => 'DE', 'emailadresseempfang' => 'info@firma.de'];
+                return $map[$key] ?? '';
+            }
+            public function getZahlungsweisenUNTDID4461codes() {
+                return [
+                    '58' => ['name' => 'SEPA-Ueberweisung', 'type' => \Xentral\Modules\PaymentMethod\Data\PaymentMethodData::PaymentMethodClassCreditTransfer],
+                    '99' => ['name' => 'Custom CT', 'type' => \Xentral\Modules\PaymentMethod\Data\PaymentMethodData::PaymentMethodClassCreditTransfer],
+                    '10' => ['name' => 'Bar', 'type' => \Xentral\Modules\PaymentMethod\Data\PaymentMethodData::PaymentMethodClassNone],
+                ];
+            }
+            public function Zahlungsweisetext($doctype, $id) {
+                return '';
+            }
+        };
+
+        $mockService = new DocumentDataService($mockApp);
+        $belegData = $mockService->getBelegData('rechnung', 99);
+        $this->assertEquals('', $belegData['kopf']['zahlungsweise']['code'], 'P1-1: Unknown payment method does not crash getBelegData(), falls back to empty code');
+        $validationErrors = $mockService->validateElectronicInvoiceData($belegData);
+        $this->assert(strpos(implode(' ', $validationErrors), 'BR-49') !== false, 'P1-1: Validation cleanly reports BR-49 instead of throwing HTTP 500');
+
+        // 2) Registry-driven BR-61 check (custom credit transfer code '99' from registry requires IBAN)
+        $belegData['kopf']['zahlungsweise'] = ['name' => 'custom_ct', 'code' => '99'];
+        $customCtErrors = $mockService->validateElectronicInvoiceData($belegData);
+        $this->assert(count($customCtErrors) === 1 && strpos($customCtErrors[0], 'BR-61') !== false, 'P2-1: Registry CreditTransfer code triggers BR-61 when IBAN missing');
+
+        // 3) Optional & nicht_einrechnen positions excluded from XML lines so sum matches BT-106 (BR-CO-10)
+        $kopf = ['waehrung' => 'EUR'];
+        $positions = [
+            ['id' => 1, 'menge' => 1, 'preis' => 100.00, 'rabatt' => 0, 'steuersatz' => 19.0, 'bezeichnung' => 'Hauptposition'],
+            ['id' => 2, 'menge' => 1, 'preis' => 50.00, 'rabatt' => 0, 'steuersatz' => 19.0, 'optional' => 1, 'bezeichnung' => 'Optionale Position'],
+            ['id' => 3, 'menge' => 1, 'preis' => 30.00, 'rabatt' => 0, 'steuersatz' => 19.0, 'nicht_einrechnen' => 1, 'bezeichnung' => 'Nicht einrechnen'],
+        ];
+        $calc = $this->service->calculateDocument('rechnung', $kopf, $positions);
+        $prepared = $this->service->prepareElectronicInvoiceData([
+            'kopf' => $kopf,
+            'positionen' => $calc['positionen'],
+            'steuern' => $calc['steuern'],
+            'summen' => $calc['summen'],
+        ]);
+        $this->assertEquals(1, count($prepared['positionen']), 'P1-2: optional and nicht_einrechnen positions dropped from XML InvoiceLines (BR-CO-10)');
+        $this->assertEquals(100.00, $prepared['positionen'][0]['umsatz_netto_gesamt'], 'P1-2: Remaining XML line sum equals BT-106 (100.00)');
+
+        // 4) NBSP-only mandatory fields rejected by validateElectronicInvoiceData() (PEPPOL-EN16931-R008)
+        $nbspData = [
+            'kopf' => [
+                'name' => "\xC2\xA0",
+                'strasse' => " \xC2\xA0 ",
+                'plz' => '10115',
+                'ort' => 'Berlin',
+                'land' => 'DE',
+                'zahlungsweise' => ['name' => 'bar', 'code' => '10'],
+            ],
+            'rechnungssteller' => [
+                'name' => 'Firma GmbH',
+                'land' => 'DE',
+                'emailadresseempfang' => "\xC2\xA0",
+            ],
+        ];
+        $nbspErrors = $this->service->validateElectronicInvoiceData($nbspData);
+        $this->assertEquals(3, count($nbspErrors), 'P2-2: Rejects NBSP-only mandatory fields (name, strasse, emailadresseempfang)');
     }
 }
 
