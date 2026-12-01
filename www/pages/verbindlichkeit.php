@@ -24,6 +24,7 @@ class Verbindlichkeit {
         $this->app->ActionHandler("editpos", "verbindlichkeit_editpos");
         $this->app->ActionHandler("dateien", "verbindlichkeit_dateien");
         $this->app->ActionHandler("inlinepdf", "verbindlichkeit_inlinepdf");
+        $this->app->ActionHandler("xmlpreview", "verbindlichkeit_xmlpreview");
         $this->app->ActionHandler("positioneneditpopup", "verbindlichkeit_positioneneditpopup");
         $this->app->ActionHandler("freigabe", "verbindlichkeit_freigabe");
         $this->app->ActionHandler("freigabeeinkauf", "verbindlichkeit_freigabeeinkauf");
@@ -1132,9 +1133,29 @@ class Verbindlichkeit {
 
         $anzahldateien = $this->app->erp->AnzahlDateien("verbindlichkeit",$id);
         if ($anzahldateien > 0) {
-            $file = urlencode("../../../../index.php?module=verbindlichkeit&action=inlinepdf&id=$id");
-            $iframe = "<iframe width=\"100%\" height=\"100%\" style=\"height:calc(100vh - 110px)\" src=\"./js/production/generic/web/viewer.html?file=$file\"></iframe>";
-            $this->app->Tpl->Set('INLINEPDF', $iframe);
+            $file_attachments = $this->app->erp->GetDateiSubjektObjekt('%','verbindlichkeit',$id);
+            $hasPdf = false;
+            $hasXml = false;
+            foreach ((array)$file_attachments as $file_attachment) {
+                $ext = strtolower((string)$this->app->erp->GetDateiEndung($file_attachment));
+                if ($ext === 'pdf') {
+                    $hasPdf = true;
+                } elseif ($ext === 'xml') {
+                    $hasXml = true;
+                }
+            }
+
+            if ($hasPdf) {
+                $file = urlencode("../../../../index.php?module=verbindlichkeit&action=inlinepdf&id=$id");
+                $iframe = "<iframe width=\"100%\" height=\"100%\" style=\"height:calc(100vh - 110px)\" src=\"./js/production/generic/web/viewer.html?file=$file\"></iframe>";
+                $xmlBar = "<div style=\"margin-bottom:6px;\"><a class=\"button\" target=\"_blank\" href=\"index.php?module=verbindlichkeit&action=xmlpreview&id=" . (int)$id . "\">E-Rechnung (XML-Ansicht)</a></div>";
+                $this->app->Tpl->Set('INLINEPDF', $xmlBar . $iframe);
+            } elseif ($hasXml) {
+                $iframe = "<iframe width=\"100%\" height=\"100%\" style=\"height:calc(100vh - 110px);border:1px solid #ddd;\" src=\"index.php?module=verbindlichkeit&action=xmlpreview&id=" . (int)$id . "\"></iframe>";
+                $this->app->Tpl->Set('INLINEPDF', $iframe);
+            } else {
+                $this->app->Tpl->Set('INLINEPDF', 'Keine Vorschau f&uuml;r die angeh&auml;ngten Dateitypen verf&uuml;gbar.');
+            }
         } else {
             $this->app->Tpl->Set('INLINEPDF', 'Keine Dateien vorhanden.');
         }
@@ -1319,39 +1340,94 @@ class Verbindlichkeit {
     }
 
     function verbindlichkeit_inlinepdf() {
-        $id = $this->app->Secure->GetGET('id');
+        $id = (int)$this->app->Secure->GetGET('id');
 
         $file_attachments = $this->app->erp->GetDateiSubjektObjekt('%','verbindlichkeit',$id);
 
         if (!empty($file_attachments)) {
-
-            // Try to merge all PDFs
+            $pdfIds = array();
             $file_paths = array();
             foreach ($file_attachments as $file_attachment) {
-                if ($this->app->erp->GetDateiEndung($file_attachment) == 'pdf') {
+                if (strtolower((string)$this->app->erp->GetDateiEndung($file_attachment)) === 'pdf') {
+                    $pdfIds[] = $file_attachment;
                     $file_paths[] = $this->app->erp->GetDateiPfad($file_attachment);
                 }
             }
-            $pdfMerger = $this->app->Container->get('PdfMerger');
-            $mergeOutputPath = realpath($this->app->erp->GetTMP()) . '/' . uniqid('sammelpdf_', true) . '.pdf';
-            try {
-                $pdfMerger->merge($file_paths, $mergeOutputPath);
+
+            // Deliver single PDF unaltered (preserves ZUGFeRD / Factur-X PDF/A-3 streams and avoids PdfMerger loss)
+            if (count($pdfIds) === 1) {
+                $file_contents = $this->app->erp->GetDatei($pdfIds[0]);
                 header('Content-type:application/pdf');
-                header('Content-Disposition: attachment;filename='.md5(microtime(true)).'.pdf');
-                readfile($mergeOutputPath);
+                header('Content-Disposition: inline;filename=verbindlichkeit_'.$id.'.pdf');
+                echo($file_contents);
                 $this->app->ExitXentral();
-            } catch (Exception $exception) {
-                // Just the first PDF
-                foreach ($file_attachments as $file_attachment) {
-                    if ($this->app->erp->GetDateiEndung($file_attachment) == 'pdf') {
-                        $file_contents = $this->app->erp->GetDatei($file_attachment);
-                        header('Content-type:application/pdf');
-                        header('Content-Disposition: attachment;filename=verbindlichkeit_'.$id.'.pdf');
-                        echo($file_contents);
-                        $this->app->ExitXentral();
-                    }
+            }
+
+            if (count($file_paths) > 1) {
+                $pdfMerger = $this->app->Container->get('PdfMerger');
+                $mergeOutputPath = realpath($this->app->erp->GetTMP()) . '/' . uniqid('sammelpdf_', true) . '.pdf';
+                try {
+                    $pdfMerger->merge($file_paths, $mergeOutputPath);
+                    header('Content-type:application/pdf');
+                    header('Content-Disposition: attachment;filename='.md5(microtime(true)).'.pdf');
+                    readfile($mergeOutputPath);
+                    @unlink($mergeOutputPath);
+                    $this->app->ExitXentral();
+                } catch (Exception $exception) {
+                    $file_contents = $this->app->erp->GetDatei($pdfIds[0]);
+                    header('Content-type:application/pdf');
+                    header('Content-Disposition: attachment;filename=verbindlichkeit_'.$id.'.pdf');
+                    echo($file_contents);
+                    $this->app->ExitXentral();
                 }
             }
+        }
+        $this->app->ExitXentral();
+    }
+
+    function verbindlichkeit_xmlpreview() {
+        $id = (int)$this->app->Secure->GetGET('id');
+        $file_attachments = $this->app->erp->GetDateiSubjektObjekt('%','verbindlichkeit',$id);
+
+        $parser = new \Xentral\Components\EInvoice\EInvoiceParserService();
+        $renderer = new \Xentral\Components\EInvoice\EInvoiceHtmlRenderer();
+
+        $parsed = null;
+        $matchedFileId = 0;
+
+        // Prefer dedicated XML attachments, then inspect PDF attachments for embedded ZUGFeRD/Factur-X XML
+        $orderedAttachments = array();
+        foreach ((array)$file_attachments as $fid) {
+            $ext = strtolower((string)$this->app->erp->GetDateiEndung($fid));
+            if ($ext === 'xml') {
+                array_unshift($orderedAttachments, $fid);
+            } elseif ($ext === 'pdf') {
+                $orderedAttachments[] = $fid;
+            }
+        }
+
+        foreach ($orderedAttachments as $fid) {
+            $content = (string)$this->app->erp->GetDatei($fid);
+            $filename = (string)$this->app->erp->GetDateiName($fid);
+            $candidate = $parser->parseContent($content, $filename);
+            if ($candidate !== null) {
+                $parsed = $candidate;
+                $matchedFileId = (int)$fid;
+                break;
+            }
+        }
+
+        header('Content-Type: text/html; charset=UTF-8');
+        if ($parsed !== null) {
+            echo $renderer->renderHtml($parsed, [
+                'file_id' => $matchedFileId,
+                'download_url' => 'index.php?module=dateien&action=send&id=' . $matchedFileId,
+            ]);
+        } else {
+            echo '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><title>E-Rechnung</title></head>'
+                . '<body style="font-family:sans-serif;padding:24px;color:#555;">'
+                . '<p>Keine auslesbare E-Rechnung (XRechnung / ZUGFeRD) an dieser Verbindlichkeit gefunden.</p>'
+                . '</body></html>';
         }
         $this->app->ExitXentral();
     }

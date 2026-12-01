@@ -36479,7 +36479,7 @@ function Firmendaten($field,$projekt="")
       }
 
 
-      function CreateDateiWithStichwort($name, $titel,$beschreibung,$nummer,$datei, $ersteller ,$subjekt,$objekt,$parameter, $path = "",$without_log=false,$geschuetzt=null, int $sort = -1)
+      function CreateDateiWithStichwort($name, $titel,$beschreibung,$nummer,$datei, $ersteller ,$subjekt,$objekt,$parameter, $path = "",$without_log=false,$geschuetzt=null, int $sort = -1, bool $isRawContent = false)
       {
         $dateien = $this->app->DB->SelectArr("SELECT dv.datei, dv.id FROM datei_stichwoerter ds 
           INNER JOIN datei d ON ds.datei = d.id AND ifnull(d.geloescht,0) = 0
@@ -36489,11 +36489,11 @@ function Firmendaten($field,$projekt="")
             ds.objekt = '".$this->app->DB->real_escape_string($objekt)."' AND
             ds.parameter = '".$this->app->DB->real_escape_string($parameter)."'");
 
-        if(is_file($datei))
+        if(!$isRawContent && is_string($datei) && strpos($datei, "\0") === false && @is_file($datei))
         {
             $md5 = md5_file($datei);
         }
-        else if(is_uploaded_file($datei))
+        else if(!$isRawContent && is_string($datei) && strpos($datei, "\0") === false && is_uploaded_file($datei))
         {
             $_datei = $this->app->erp->GetTMP().$datei;
             if(move_uploaded_file($datei,$_datei)) {
@@ -36517,16 +36517,24 @@ function Firmendaten($field,$projekt="")
 
         if (empty($fileid)) {
             foreach ($dateien as $existing_datei) {
-                if ($this->GetDateiName($fileid) == $name) {
-                    $fileid = $existing_datei['datei'];
-                    $this->AddDateiVersion($fileid, $ersteller, $name, $beschreibung, $datei);
+                if ($this->GetDateiName($existing_datei['datei']) == $name) {
+                    $candidateFileId = $existing_datei['datei'];
+                    $verId = $this->AddDateiVersion($candidateFileId, $ersteller, $name, $beschreibung, $datei, $without_log, $path, $isRawContent);
+                    if ($verId === false || (int)$verId <= 0) {
+                        return 0;
+                    }
+                    $fileid = $candidateFileId;
                     break;
                 }
             }
         }
 
         if (empty($fileid)) {
-            $fileid = $this->CreateDatei($name,$titel,$beschreibung,$nummer,$datei,$ersteller,$without_log,$path,$geschuetzt);
+            $fileid = $this->CreateDatei($name,$titel,$beschreibung,$nummer,$datei,$ersteller,$without_log,$path,$geschuetzt,$isRawContent);
+        }
+
+        if ((int)$fileid <= 0) {
+            return 0;
         }
 
         $this->AddDateiStichwort($fileid,$subjekt,$objekt,$parameter,$without_log, sort:$sort);
@@ -36534,7 +36542,7 @@ function Firmendaten($field,$projekt="")
         return $fileid;
       }
 
-      function CreateDatei($name,$titel,$beschreibung,$nummer,$datei,$ersteller,$without_log=false,$path="",$geschuetzt=null)
+      function CreateDatei($name,$titel,$beschreibung,$nummer,$datei,$ersteller,$without_log=false,$path="",$geschuetzt=null, bool $isRawContent = false)
       {
         // Anführungszeichen in Unterstriche wandeln
         $name = str_replace(['\\\'', '\\"', '\'', '"'], '_', $name);
@@ -36577,12 +36585,17 @@ function Firmendaten($field,$projekt="")
         }
 
         $fileid = $this->app->DB->GetInsertID();
-        $this->AddDateiVersion($fileid,$ersteller,$name,"Initiale Version",$datei,$without_log,$path);
+        $versionid = $this->AddDateiVersion($fileid,$ersteller,$name,"Initiale Version",$datei,$without_log,$path,$isRawContent);
+        if($versionid === false || (int)$versionid <= 0)
+        {
+          $this->app->DB->Update("UPDATE datei SET geloescht = 1 WHERE id = '".(int)$fileid."' LIMIT 1");
+          return 0;
+        }
 
-        return  $fileid;
+        return $fileid;
       }
 
-      function AddDateiVersion($id,$ersteller,$dateiname, $bemerkung,$datei,$without_log=false,$path="")
+      function AddDateiVersion($id,$ersteller,$dateiname, $bemerkung,$datei,$without_log=false,$path="", bool $isRawContent = false)
       {
         // Anführungszeichen in Unterstriche wandeln
         $dateiname = str_replace(['\\\'', '\\"', '\'', '"'], '_', $dateiname);
@@ -36591,7 +36604,7 @@ function Firmendaten($field,$projekt="")
         $version = (int)$this->app->DB->Select("SELECT ifnull(max(version),0) FROM datei_version WHERE datei='$id'") + 1;
 
         $tmpfilesize = 0;
-        if(@is_file($datei)){
+        if(!$isRawContent && is_string($datei) && strpos($datei, "\0") === false && @is_file($datei)){
           $tmpfilesize = @filesize($datei);
         }
 
@@ -36630,6 +36643,11 @@ function Firmendaten($field,$projekt="")
           $path_only = $path;
         }
 
+        if(is_file($path))
+        {
+          $this->app->DB->Delete("DELETE FROM datei_version WHERE id = '".(int)$versionid."' LIMIT 1");
+          return false;
+        }
         if(!is_dir($path))
         {
 
@@ -36656,43 +36674,83 @@ function Firmendaten($field,$projekt="")
         }
 
         $path = $this->CreateDMSPath($path, $versionid);
-
-        if(@is_file($datei))
+        if(empty($path) || !is_dir($path))
         {
-          if(copy($datei,$path."/".$versionid)){
-            return $versionid;
-          }
+          $this->app->DB->Delete("DELETE FROM datei_version WHERE id = '".(int)$versionid."' LIMIT 1");
           return false;
         }
-        if(@is_uploaded_file($datei))
+        $targetFile = $path.'/'.$versionid;
+
+        if(!$isRawContent && is_string($datei) && strpos($datei, "\0") === false && @is_file($datei))
         {
-          if(@move_uploaded_file($datei,$path.'/'.$versionid))
-          {
-            if($tmpfilesize == 0)
-            {
-              if(@is_file($path.'/'.$versionid))
-              {
-                $tmpfilesize = @filesize($path.'/'.$versionid);
-                $this->app->DB->Update("UPDATE datei_version SET `size` = '$tmpfilesize' WHERE id = '$versionid'");
-              }
+          $sourceSize = @filesize($datei);
+          $sourceHash = @hash_file('sha256', $datei);
+          if(copy($datei, $targetFile)){
+            $targetSize = @filesize($targetFile);
+            $targetHash = @hash_file('sha256', $targetFile);
+            if($sourceSize !== false && $targetSize === $sourceSize && $sourceHash !== false && $targetHash === $sourceHash){
+              $this->app->DB->Update("UPDATE datei_version SET `size` = '".(int)$targetSize."' WHERE id = '".(int)$versionid."' LIMIT 1");
+              $this->storeDateiVersionSha256($versionid, $targetFile);
+              return $versionid;
             }
-            return $versionid;
+            @unlink($targetFile);
           }
+          $this->app->DB->Delete("DELETE FROM datei_version WHERE id = '".(int)$versionid."' LIMIT 1");
+          return false;
+        }
+        if(!$isRawContent && is_string($datei) && strpos($datei, "\0") === false && @is_uploaded_file($datei))
+        {
+          if(@move_uploaded_file($datei, $targetFile))
+          {
+            if(@is_file($targetFile))
+            {
+              $tmpfilesize = @filesize($targetFile);
+              $this->app->DB->Update("UPDATE datei_version SET `size` = '".(int)$tmpfilesize."' WHERE id = '".(int)$versionid."' LIMIT 1");
+              $this->storeDateiVersionSha256($versionid, $targetFile);
+              return $versionid;
+            }
+          }
+          $this->app->DB->Delete("DELETE FROM datei_version WHERE id = '".(int)$versionid."' LIMIT 1");
           return false;
         }
 
         // ACHTUNG !!!! ANGRIFFSGEFAHR!!!!!
-        if($handle = fopen ($path.'/'.$versionid, "wb"))
+        $payload = (string)$datei;
+        $expectedLength = strlen($payload);
+        $expectedHash = hash('sha256', $payload);
+        if($handle = @fopen($targetFile, "wb"))
         {
-          fwrite($handle, $datei);
-          fclose($handle);
-          if(@is_file($path.'/'.$versionid))
+          $writtenTotal = 0;
+          $writeFailed = false;
+          while($writtenTotal < $expectedLength)
           {
-            $tmpfilesize = @filesize($path.'/'.$versionid);
-            $this->app->DB->Update("UPDATE datei_version SET `size` = '$tmpfilesize' WHERE id = '$versionid'");
+            $chunk = substr($payload, $writtenTotal, 65536);
+            $chunkWritten = fwrite($handle, $chunk);
+            if($chunkWritten === false || $chunkWritten === 0)
+            {
+              $writeFailed = true;
+              break;
+            }
+            $writtenTotal += $chunkWritten;
           }
-          return $versionid;
+          $flushed = fflush($handle);
+          $closed = fclose($handle);
+
+          if(!$writeFailed && $flushed && $closed && @is_file($targetFile))
+          {
+            clearstatcache(true, $targetFile);
+            $actualSize = @filesize($targetFile);
+            $actualHash = @hash_file('sha256', $targetFile);
+            if($actualSize === $expectedLength && $actualHash === $expectedHash)
+            {
+              $this->app->DB->Update("UPDATE datei_version SET `size` = '".(int)$actualSize."' WHERE id = '".(int)$versionid."' LIMIT 1");
+              $this->storeDateiVersionSha256($versionid, $targetFile);
+              return $versionid;
+            }
+          }
+          @unlink($targetFile);
         }
+        $this->app->DB->Delete("DELETE FROM datei_version WHERE id = '".(int)$versionid."' LIMIT 1");
         return false;
       }
 
@@ -39491,6 +39549,25 @@ function Firmendaten($field,$projekt="")
           return $obj->getUNTDID4461codes($zahlungsweise, $projekt);
         }
         return array();
+    }
+
+    function storeDateiVersionSha256($versionid, $filePath) {
+        $versionid = (int)$versionid;
+        if ($versionid <= 0 || !is_file($filePath)) {
+            return;
+        }
+        static $hasSha256Column = null;
+        if ($hasSha256Column === null) {
+            $col = $this->app->DB->Select("SHOW COLUMNS FROM `datei_version` LIKE 'sha256'");
+            $hasSha256Column = !empty($col);
+        }
+        if (!$hasSha256Column) {
+            return;
+        }
+        $hash = @hash_file('sha256', $filePath);
+        if (is_string($hash) && strlen($hash) === 64) {
+            $this->app->DB->Update("UPDATE datei_version SET `sha256` = '" . $this->app->DB->real_escape_string($hash) . "' WHERE id = '{$versionid}' LIMIT 1");
+        }
     }
 
     function getPaymentAccount($id) {

@@ -1,0 +1,62 @@
+name: Unit Tests & PHP Lint
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - '1.13'
+      - erechnungpdf
+      - 'feat/**'
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, simplexml, dom, zlib
+          coverage: none
+
+      - name: PHP syntax lint (GoBD / E-Invoice & MailClient files)
+        run: |
+          php -l classes/Components/EInvoice/EInvoiceParserService.php
+          php -l classes/Components/EInvoice/EInvoiceHtmlRenderer.php
+          php -l classes/Modules/Verbindlichkeit/Service/IncomingEInvoiceImportService.php
+          php -l classes/Components/MailClient/Client/ImapMailClient.php
+          php -l classes/Components/MailClient/Data/MailAttachmentData.php
+          php -l cronjobs/erechnung_eingang.php
+          php -l www/lib/class.erpapi.php
+          php -l www/pages/dateien.php
+          php -l www/pages/emailbackup.php
+          php -l www/pages/verbindlichkeit.php
+          php -l www/pages/docscan.php
+          php -l tests/Unit/EInvoiceParserTest.php
+          php -l tests/Unit/IncomingEInvoiceImportTest.php
+          php -l tests/Unit/MailClientEInvoiceTest.php
+
+      - name: Run E-Invoice Parser Unit Tests
+        run: php tests/Unit/EInvoiceParserTest.php
+
+      - name: Run Incoming E-Invoice GoBD Import Unit Tests
+        run: php tests/Unit/IncomingEInvoiceImportTest.php
+
+      - name: Run MailClient, IMAP Peek & DMS Integrity Unit Tests
+        run: php tests/Unit/MailClientEInvoiceTest.php

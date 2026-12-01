@@ -439,12 +439,34 @@ class Docscan
         $fileId = (int)$this->app->Secure->GetGET('id');
         $liabilityId = (int)$this->app->erp->CreateVerbindlichkeit();
 
-        // Datei-Stichwort zuweisen
+        // Datei-Stichwort zuweisen und E-Rechnung (XRechnung / ZUGFeRD) automatisch auslesen
         if ($liabilityId > 0) {
             $this->app->erp->AddDateiStichwort($fileId, 'Belege', 'Verbindlichkeit', $liabilityId);
+
+            $einvoiceParsed = false;
+            if ($fileId > 0) {
+                $content = (string)$this->app->erp->GetDatei($fileId);
+                $filename = (string)$this->app->erp->GetDateiName($fileId);
+                if ($content !== '') {
+                    $parser = new \Xentral\Components\EInvoice\EInvoiceParserService();
+                    $parsed = $parser->parseContent($content, $filename);
+                    if ($parsed !== null) {
+                        $importer = new \Xentral\Modules\Verbindlichkeit\Service\IncomingEInvoiceImportService($this->app, $parser);
+                        $importer->populateLiabilityFromParsedInvoice($liabilityId, $parsed, [
+                            'ersteller' => $this->app->User->GetName(),
+                            'source' => 'DocScan',
+                        ]);
+                        // GoBD-Schutz fuer die Original-E-Rechnung aktivieren
+                        $this->app->DB->Update("UPDATE datei SET geschuetzt = 1 WHERE id = '{$fileId}' LIMIT 1");
+                        $einvoiceParsed = true;
+                    }
+                }
+            }
+
             $result = [
                 'success' => true,
                 'liability' => $liabilityId,
+                'einvoice' => $einvoiceParsed,
             ];
         } else {
             $result = ['success' => false];
@@ -506,6 +528,25 @@ class Docscan
             header('Content-Type: ' . $contentType);
             header('Content-Disposition: inline; filename="' . $dateiname . '"');
             echo $this->app->erp->GetDatei($dateiId);
+            $this->app->erp->ExitWawi();
+        }
+
+        // XML (E-Rechnung / XRechnung) als menschenlesbare HTML-Vorschau rendern
+        if (strtolower((string)$endung) === 'xml') {
+            $content = (string)$this->app->erp->GetDatei($dateiId);
+            $parser = new \Xentral\Components\EInvoice\EInvoiceParserService();
+            $parsed = $parser->parseContent($content, (string)$dateiname);
+            header('Content-Type: text/html; charset=UTF-8');
+            if ($parsed !== null) {
+                $renderer = new \Xentral\Components\EInvoice\EInvoiceHtmlRenderer();
+                echo $renderer->renderHtml($parsed, [
+                    'file_id' => (int)$dateiId,
+                    'download_url' => 'index.php?module=dateien&action=send&id=' . (int)$dateiId,
+                ]);
+            } else {
+                echo '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><title>XML</title></head>'
+                    . '<body><pre>' . htmlspecialchars($content, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</pre></body></html>';
+            }
             $this->app->erp->ExitWawi();
         }
 
