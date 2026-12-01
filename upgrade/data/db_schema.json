@@ -31723,6 +31723,17 @@
                     "Extra": "",
                     "Privileges": "select,insert,update,references",
                     "Comment": ""
+                },
+                {
+                    "Field": "sha256",
+                    "Type": "varchar(64)",
+                    "Collation": "utf8mb3_general_ci",
+                    "Null": "NO",
+                    "Key": "MUL",
+                    "Default": "",
+                    "Extra": "",
+                    "Privileges": "select,insert,update,references",
+                    "Comment": "SHA-256 Pruefsumme fuer GoBD-Integritaet und Duplikaterkennung"
                 }
             ],
             "keys": [
@@ -31739,6 +31750,14 @@
                     "Index_type": "BTREE",
                     "columns": [
                         "datei"
+                    ],
+                    "Non_unique": ""
+                },
+                {
+                    "Key_name": "sha256",
+                    "Index_type": "BTREE",
+                    "columns": [
+                        "sha256"
                     ],
                     "Non_unique": ""
                 }
@@ -37808,6 +37827,50 @@
                     "Extra": "",
                     "Privileges": "select,insert,update,references",
                     "Comment": ""
+                },
+                {
+                    "Field": "erechnung_import",
+                    "Type": "tinyint(1)",
+                    "Collation": "",
+                    "Null": "NO",
+                    "Key": "",
+                    "Default": "0",
+                    "Extra": "",
+                    "Privileges": "select,insert,update,references",
+                    "Comment": "Automatischer E-Rechnungseingang per IMAP"
+                },
+                {
+                    "Field": "erechnung_ordner",
+                    "Type": "varchar(255)",
+                    "Collation": "utf8mb3_general_ci",
+                    "Null": "NO",
+                    "Key": "",
+                    "Default": "",
+                    "Extra": "",
+                    "Privileges": "select,insert,update,references",
+                    "Comment": "IMAP-Zielordner fuer verarbeitete E-Rechnungen"
+                },
+                {
+                    "Field": "erechnung_projekt",
+                    "Type": "int",
+                    "Collation": "",
+                    "Null": "NO",
+                    "Key": "",
+                    "Default": "0",
+                    "Extra": "",
+                    "Privileges": "select,insert,update,references",
+                    "Comment": "Standardprojekt fuer importierte E-Rechnungen"
+                },
+                {
+                    "Field": "erechnung_save_eml",
+                    "Type": "tinyint(1)",
+                    "Collation": "",
+                    "Null": "NO",
+                    "Key": "",
+                    "Default": "0",
+                    "Extra": "",
+                    "Privileges": "select,insert,update,references",
+                    "Comment": "Original-EML zusaetzlich GoBD-geschuetzt archivieren"
                 }
             ],
             "keys": [

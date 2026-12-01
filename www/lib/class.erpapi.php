@@ -36489,11 +36489,11 @@ function Firmendaten($field,$projekt="")
             ds.objekt = '".$this->app->DB->real_escape_string($objekt)."' AND
             ds.parameter = '".$this->app->DB->real_escape_string($parameter)."'");
 
-        if(is_file($datei))
+        if(is_string($datei) && strpos($datei, "\0") === false && @is_file($datei))
         {
             $md5 = md5_file($datei);
         }
-        else if(is_uploaded_file($datei))
+        else if(is_string($datei) && strpos($datei, "\0") === false && is_uploaded_file($datei))
         {
             $_datei = $this->app->erp->GetTMP().$datei;
             if(move_uploaded_file($datei,$_datei)) {
@@ -36657,14 +36657,15 @@ function Firmendaten($field,$projekt="")
 
         $path = $this->CreateDMSPath($path, $versionid);
 
-        if(@is_file($datei))
+        if(is_string($datei) && strpos($datei, "\0") === false && @is_file($datei))
         {
           if(copy($datei,$path."/".$versionid)){
+            $this->storeDateiVersionSha256($versionid, $path."/".$versionid);
             return $versionid;
           }
           return false;
         }
-        if(@is_uploaded_file($datei))
+        if(is_string($datei) && strpos($datei, "\0") === false && @is_uploaded_file($datei))
         {
           if(@move_uploaded_file($datei,$path.'/'.$versionid))
           {
@@ -36676,6 +36677,7 @@ function Firmendaten($field,$projekt="")
                 $this->app->DB->Update("UPDATE datei_version SET `size` = '$tmpfilesize' WHERE id = '$versionid'");
               }
             }
+            $this->storeDateiVersionSha256($versionid, $path.'/'.$versionid);
             return $versionid;
           }
           return false;
@@ -36690,6 +36692,7 @@ function Firmendaten($field,$projekt="")
           {
             $tmpfilesize = @filesize($path.'/'.$versionid);
             $this->app->DB->Update("UPDATE datei_version SET `size` = '$tmpfilesize' WHERE id = '$versionid'");
+            $this->storeDateiVersionSha256($versionid, $path.'/'.$versionid);
           }
           return $versionid;
         }
@@ -39491,6 +39494,25 @@ function Firmendaten($field,$projekt="")
           return $obj->getUNTDID4461codes($zahlungsweise, $projekt);
         }
         return array();
+    }
+
+    function storeDateiVersionSha256($versionid, $filePath) {
+        $versionid = (int)$versionid;
+        if ($versionid <= 0 || !is_file($filePath)) {
+            return;
+        }
+        static $hasSha256Column = null;
+        if ($hasSha256Column === null) {
+            $col = $this->app->DB->Select("SHOW COLUMNS FROM `datei_version` LIKE 'sha256'");
+            $hasSha256Column = !empty($col);
+        }
+        if (!$hasSha256Column) {
+            return;
+        }
+        $hash = @hash_file('sha256', $filePath);
+        if (is_string($hash) && strlen($hash) === 64) {
+            $this->app->DB->Update("UPDATE datei_version SET `sha256` = '" . $this->app->DB->real_escape_string($hash) . "' WHERE id = '{$versionid}' LIMIT 1");
+        }
     }
 
     function getPaymentAccount($id) {

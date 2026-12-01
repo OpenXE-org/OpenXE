@@ -114,9 +114,17 @@ $width = array('10%'); // Fill out manually later
             // Add checks here
             $input['projekt'] = $this->app->erp->ReplaceProjekt(true,$input['projekt'],true); // Parameters: Target db?, value, from form?
             $input['ticketprojekt'] = $this->app->erp->ReplaceProjekt(true,$input['ticketprojekt'],true); // Parameters: Target db?, value, from form?
+            if (array_key_exists('erechnung_projekt', $input)) {
+                $input['erechnung_projekt'] = (int)$this->app->erp->ReplaceProjekt(true,$input['erechnung_projekt'],true);
+            }
             $input['adresse'] = $this->app->erp->ReplaceAdresse(true,$input['adresse'],true); // Parameters: Target db?, value, from form?
             $input['ticketqueue'] = explode(" ",$input['ticketqueue'])[0]; // Just the label
             $input['abdatum'] = $this->app->erp->ReplaceDatum(true,$input['abdatum'],true);
+
+            // Only persist E-Invoice IMAP columns if the schema migration has been applied
+            if (!$this->hasErechnungColumns()) {
+                unset($input['erechnung_import'], $input['erechnung_ordner'], $input['erechnung_projekt'], $input['erechnung_save_eml']);
+            }
 
             $columns = "id, ";
             $values = "$id, ";
@@ -147,6 +155,17 @@ $width = array('10%'); // Fill out manually later
             else {
               $sql = "INSERT INTO emailbackup (".$columns.") VALUES (".$values.") ON DUPLICATE KEY UPDATE ".$update;
               $this->app->DB->Update($sql);
+              if (!empty($input['erechnung_import'])) {
+                  $this->app->erp->CheckProzessstarter(
+                      'E-Rechnungseingang (IMAP)',
+                      'periodisch',
+                      15,
+                      '',
+                      'cronjob',
+                      'erechnung_eingang',
+                      1
+                  );
+              }
               if ($id == 'NULL') {
                   $msg = $this->app->erp->base64_url_encode("<div class=\"success\">Das Element wurde erfolgreich angelegt.</div>");
                   header("Location: index.php?module=emailbackup&action=list&msg=$msg");
@@ -157,7 +176,10 @@ $width = array('10%'); // Fill out manually later
         } // Submit
 
         // Load values again from database
-        $result = $this->app->DB->SelectArr("SELECT id, angezeigtername, internebeschreibung, benutzername, passwort, server, smtp, ticket, imap_sentfolder_aktiv, imap_sentfolder, imap_port, imap_type, autoresponder, geschaeftsbriefvorlage, autoresponderbetreff, autorespondertext, projekt, emailbackup, adresse, firma, loeschtage, geloescht, ticketloeschen, ticketabgeschlossen, ticketqueue, ticketprojekt, ticketemaileingehend, smtp_extra, smtp_ssl, smtp_port, smtp_frommail, smtp_fromname, client_alias, smtp_authtype, smtp_authparam, smtp_loglevel, autosresponder_blacklist, eigenesignatur, signatur, mutex, abdatum, email, id FROM emailbackup"." WHERE id=$id");
+        $erechnungCols = $this->hasErechnungColumns()
+            ? ", erechnung_import, erechnung_ordner, erechnung_projekt, erechnung_save_eml"
+            : "";
+        $result = $this->app->DB->SelectArr("SELECT id, angezeigtername, internebeschreibung, benutzername, passwort, server, smtp, ticket, imap_sentfolder_aktiv, imap_sentfolder, imap_port, imap_type, autoresponder, geschaeftsbriefvorlage, autoresponderbetreff, autorespondertext, projekt, emailbackup, adresse, firma, loeschtage, geloescht, ticketloeschen, ticketabgeschlossen, ticketqueue, ticketprojekt, ticketemaileingehend, smtp_extra, smtp_ssl, smtp_port, smtp_frommail, smtp_fromname, client_alias, smtp_authtype, smtp_authparam, smtp_loglevel, autosresponder_blacklist, eigenesignatur, signatur, mutex, abdatum, email{$erechnungCols} FROM emailbackup"." WHERE id=$id");
 
         if (!empty($result)) {
             $emailbackup = $result[0];
@@ -175,6 +197,10 @@ $width = array('10%'); // Fill out manually later
         $this->app->Tpl->Set('TICKETLOESCHEN', $emailbackup['ticketloeschen']?'checked':'');
         $this->app->Tpl->Set('TICKETABGESCHLOSSEN', $emailbackup['ticketabgeschlossen']?'checked':'');
         $this->app->Tpl->Set('TICKETEMAILEINGEHEND', $emailbackup['ticketemaileingehend']?'checked':'');
+        $this->app->Tpl->Set('ERECHNUNG_IMPORT', !empty($emailbackup['erechnung_import'])?'checked':'');
+        $this->app->Tpl->Set('ERECHNUNG_SAVE_EML', !empty($emailbackup['erechnung_save_eml'])?'checked':'');
+        $this->app->Tpl->Set('ERECHNUNG_ORDNER', htmlspecialchars((string)($emailbackup['erechnung_ordner'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+        $this->app->Tpl->Set('ERECHNUNG_PROJEKT', htmlspecialchars((string)$this->app->erp->ReplaceProjekt(false, $emailbackup['erechnung_projekt'] ?? 0, false), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
         $this->app->Tpl->Set('EIGENESIGNATUR', $emailbackup['eigenesignatur']?'checked':'');
         $this->app->Tpl->Set('AUTORESPONDER', $emailbackup['autoresponder']?'checked':'');
         $this->app->Tpl->Set('AUTOSRESPONDER_BLACKLIST', $emailbackup['autosresponder_blacklist']?'checked':'');
@@ -187,6 +213,7 @@ $width = array('10%'); // Fill out manually later
         $this->app->Tpl->Set('ADRESSE', $this->app->erp->ReplaceAdresse(false,$emailbackup['adresse'],false)); // Convert ID to form display
         $this->app->YUI->AutoComplete("projekt","projektname",1);
         $this->app->YUI->AutoComplete("ticketprojekt","projektname",1);
+        $this->app->YUI->AutoComplete("erechnung_projekt","projektname",1);
         $this->app->YUI->AutoComplete("adresse","adresse");
         $this->app->YUI->AutoComplete("ticketqueue","warteschlangename");
         $this->app->YUI->AutoComplete("ticketprojekt","projektname",1);
@@ -269,8 +296,24 @@ $width = array('10%'); // Fill out manually later
 	    $input['mutex'] = $this->app->Secure->GetPOST('mutex');
 	    $input['abdatum'] = $this->app->Secure->GetPOST('abdatum');
 	    $input['email'] = $this->app->Secure->GetPOST('email');
+	    $input['erechnung_import'] = $this->app->Secure->GetPOST('erechnung_import') ? '1' : '0';
+	    $input['erechnung_ordner'] = trim((string)$this->app->Secure->GetPOST('erechnung_ordner'));
+	    $input['erechnung_projekt'] = $this->app->Secure->GetPOST('erechnung_projekt');
+	    $input['erechnung_save_eml'] = $this->app->Secure->GetPOST('erechnung_save_eml') ? '1' : '0';
 
         return $input;
+    }
+
+    /**
+     * Check whether the emailbackup table already has the E-Invoice IMAP columns.
+     */
+    protected function hasErechnungColumns(): bool {
+        static $cached = null;
+        if ($cached === null) {
+            $col = $this->app->DB->Select("SHOW COLUMNS FROM `emailbackup` LIKE 'erechnung_import'");
+            $cached = !empty($col);
+        }
+        return $cached;
     }
 
     /*
