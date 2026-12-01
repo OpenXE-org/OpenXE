@@ -53,67 +53,78 @@ class EInvoiceParserService
             return null;
         }
 
-        $candidates = [];
-        $names = [];
-        if (preg_match_all('/\/(?:UF|F)\s*\(([^)]{1,512})\)/', $pdfContent, $nameMatches)) {
-            foreach ($nameMatches[1] as $name) {
-                $names[] = $this->pdfUnescape($name);
-            }
-        }
-        if (preg_match_all('/\/(?:UF|F)\s*<([0-9A-Fa-f]{2,1024})>/', $pdfContent, $hexMatches)) {
-            foreach ($hexMatches[1] as $name) {
-                $decoded = @hex2bin($name);
-                if (is_string($decoded)) {
-                    $names[] = $this->pdfUnescape($decoded);
-                }
-            }
-        }
+        $objects = $this->pdfObjects($pdfContent);
+        $linkedCandidates = [];
+        $linkedStreams = [];
 
-        // Stream object extraction handles both normal objects and compressed streams.
-        if (preg_match_all('/(\d+)\s+\d+\s+obj\b(.*?)\bstream(?:\r\n|\n|\r)(.*?)\bendstream/s', $pdfContent, $matches, PREG_SET_ORDER)) {
-            foreach ($matches as $match) {
-                $dictionary = $match[2];
-                $stream = $match[3];
-                $decoded = $this->decodePdfStream($dictionary, $stream);
-                if ($decoded === null) {
+        foreach ($objects as $objectNumber => $object) {
+            $filespec = $object['dictionary'];
+            $embeddedFiles = $this->pdfDictionaryValue($filespec, 'EF');
+            if ($embeddedFiles === null && preg_match('/\/Type\s*\/Filespec\b/i', $filespec) !== 1) {
+                continue;
+            }
+            $rawEmbeddedFiles = $embeddedFiles;
+            if (preg_match('/^\s*(\d+)\s+\d+\s+R\b/', (string)$embeddedFiles, $reference)) {
+                $filespecObject = $objects[(int)$reference[1]] ?? null;
+                $embeddedFiles = $filespecObject === null
+                    ? null
+                    : $this->pdfDictionaryValue($filespecObject['dictionary'], 'EF');
+            }
+            if ($embeddedFiles === null) {
+                continue;
+            }
+
+            $fileDictionary = trim($embeddedFiles);
+            $filenameDictionary = $rawEmbeddedFiles === null
+                ? $filespec
+                : str_replace($rawEmbeddedFiles, '', $filespec);
+            foreach (['UF', 'F'] as $key) {
+                $filenameToken = $this->pdfDictionaryValue($filenameDictionary, $key);
+                $targetReference = $this->pdfDictionaryValue($fileDictionary, $key);
+                if ($targetReference === null && $key === 'UF') {
+                    $targetReference = $this->pdfDictionaryValue($fileDictionary, 'F');
+                }
+                if ($targetReference === null
+                    || preg_match('/^\s*(\d+)\s+\d+\s+R\b/', $targetReference, $reference) !== 1) {
                     continue;
                 }
-
-                $isEmbedded = stripos($dictionary, '/EmbeddedFile') !== false
-                    || preg_match('/\/Subtype\s*\/text#2Fxml\b/i', $dictionary)
-                    || stripos($dictionary, '/XML') !== false
-                    || $this->looksLikeXml($decoded);
-                if (!$isEmbedded) {
+                $filename = $this->decodePdfString($filenameToken ?? '');
+                $targetNumber = (int)$reference[1];
+                $target = $objects[$targetNumber] ?? null;
+                if ($filename === '' || $target === null || $target['stream'] === null) {
                     continue;
                 }
-
-                $filename = $this->filenameForPdfObject($pdfContent, $match[1], $dictionary, $names);
-                $candidates[] = ['xml' => $decoded, 'filename' => $filename];
+                $decoded = $this->decodePdfStream($target['dictionary'], $target['stream']);
+                if ($decoded === null || !$this->looksLikeXml($decoded)) {
+                    continue;
+                }
+                $linkedStreams[$targetNumber] = true;
+                $linkedCandidates[] = [
+                    'xml' => $decoded,
+                    'filename' => basename(str_replace('\\', '/', $filename)),
+                    'score' => self::filenameScore($filename),
+                ];
             }
         }
 
-        // Object streams can contain compressed file-spec dictionaries. Inflate them and
-        // inspect the expanded representation for associated embedded-file references.
-        if (preg_match_all('/(\d+)\s+\d+\s+obj\b(.*?)\bstream(?:\r\n|\n|\r)(.*?)\bendstream/s', $pdfContent, $matches, PREG_SET_ORDER)) {
-            foreach ($matches as $match) {
-                if (stripos($match[2], '/ObjStm') === false) {
-                    continue;
-                }
-                $decoded = $this->decodePdfStream($match[2], $match[3]);
-                if ($decoded !== null && preg_match_all('/\/(?:UF|F)\s*\(([^)]{1,512})\)/', $decoded, $found)) {
-                    foreach ($found[1] as $name) {
-                        $names[] = $this->pdfUnescape($name);
-                    }
-                }
-            }
-        }
-
-        usort($candidates, static function (array $a, array $b): int {
-            return self::filenameScore($b['filename']) <=> self::filenameScore($a['filename']);
-        });
-        foreach ($candidates as $candidate) {
+        usort($linkedCandidates, static fn(array $a, array $b): int => $b['score'] <=> $a['score']);
+        foreach ($linkedCandidates as $candidate) {
             if ($this->parseXml($candidate['xml'], $candidate['filename'], '', null) !== null) {
-                return $candidate;
+                return ['xml' => $candidate['xml'], 'filename' => $candidate['filename']];
+            }
+        }
+
+        // Only use unlinked streams as a fallback, and still require an actual supported invoice.
+        foreach ($objects as $objectNumber => $object) {
+            if ($object['stream'] === null || isset($linkedStreams[$objectNumber])) {
+                continue;
+            }
+            $decoded = $this->decodePdfStream($object['dictionary'], $object['stream']);
+            if ($decoded === null || !$this->looksLikeXml($decoded)) {
+                continue;
+            }
+            if ($this->parseXml($decoded, '', '', null) !== null) {
+                return ['xml' => $decoded, 'filename' => ''];
             }
         }
         return null;
@@ -121,9 +132,9 @@ class EInvoiceParserService
 
     private static function filenameScore(string $filename): int
     {
-        $lower = strtolower($filename);
+        $lower = strtolower(basename(str_replace('\\', '/', $filename)));
         foreach (['factur-x.xml', 'zugferd-invoice.xml', 'xrechnung.xml', 'zugferd.xml'] as $priority => $known) {
-            if (str_contains($lower, $known)) {
+            if ($lower === $known) {
                 return 100 - $priority;
             }
         }
@@ -180,7 +191,27 @@ class EInvoiceParserService
             'tax_breakdown' => $data['tax_breakdown'],
             'skonto' => $data['skonto'],
             'lines' => $data['lines'],
+            'missing_fields' => $this->missingFields($data['document'], $data['totals']),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $document
+     * @param array<string, mixed> $totals
+     * @return string[]
+     */
+    private function missingFields(array $document, array $totals): array
+    {
+        $missing = [];
+        foreach (['invoice_number', 'issue_date', 'currency'] as $field) {
+            if (($document[$field] ?? '') === '') {
+                $missing[] = $field;
+            }
+        }
+        if (($totals['payable_amount'] ?? null) === null) {
+            $missing[] = 'payable_amount';
+        }
+        return $missing;
     }
 
     private function parseUbl(DOMElement $root, bool $creditNote): array
@@ -205,13 +236,17 @@ class EInvoiceParserService
         $buyer = $this->party($this->child($this->child($root, 'AccountingCustomerParty'), 'Party'), false);
 
         $legal = $this->child($root, 'LegalMonetaryTotal');
+        $taxTotal = $this->nullableNumber($this->text($this->child($root, 'TaxTotal'), 'TaxAmount'));
+        $taxInclusive = $this->nullableNumber($this->text($legal, 'TaxInclusiveAmount'));
+        $payable = $this->nullableNumber($this->text($legal, 'PayableAmount'));
         $totals = [
             'line_extension_amount' => $this->number($this->text($legal, 'LineExtensionAmount')),
-            'tax_exclusive_amount' => $this->number($this->text($legal, 'TaxExclusiveAmount')),
-            'tax_total_amount' => $this->number($this->text($this->child($root, 'TaxTotal'), 'TaxAmount')),
-            'tax_inclusive_amount' => $this->number($this->text($legal, 'TaxInclusiveAmount')),
+            'tax_exclusive_amount' => $this->nullableNumber($this->text($legal, 'TaxExclusiveAmount')),
+            'tax_total' => $taxTotal,
+            'tax_total_amount' => $taxTotal,
+            'tax_inclusive_amount' => $taxInclusive,
             'prepaid_amount' => $this->number($this->text($legal, 'PrepaidAmount')),
-            'payable_amount' => $this->number($this->text($legal, 'PayableAmount')),
+            'payable_amount' => $payable ?? $taxInclusive,
         ];
         $breakdown = [];
         foreach ($this->children($this->child($root, 'TaxTotal'), 'TaxSubtotal') as $subtotal) {
@@ -301,11 +336,13 @@ class EInvoiceParserService
         $seller['bic'] = $this->text($this->child($paymentMeans, 'PayeeSpecifiedCreditorFinancialInstitution'), 'BICID');
 
         $monetary = $this->child($settlement, 'SpecifiedTradeSettlementHeaderMonetarySummation');
-        $taxTotal = 0.0;
+        $taxTotal = null;
         $breakdown = [];
         foreach ($this->children($settlement, 'ApplicableTradeTax') as $tax) {
             $taxAmount = $this->number($this->text($tax, 'CalculatedAmount'));
-            $taxTotal += $taxAmount;
+            if ($this->text($tax, 'CalculatedAmount') !== '') {
+                $taxTotal = ($taxTotal ?? 0.0) + $taxAmount;
+            }
             $breakdown[] = [
                 'category' => $this->text($tax, 'CategoryCode'),
                 'rate' => $this->number($this->text($tax, 'RateApplicablePercent')),
@@ -314,19 +351,20 @@ class EInvoiceParserService
                 'exemption_reason' => $this->text($tax, 'ExemptionReason'),
             ];
         }
-        $totalNode = $this->children($settlement, 'SpecifiedTradeSettlementHeaderMonetarySummation');
-        if ($totalNode !== []) {
-            foreach ($this->children($settlement, 'SpecifiedTradeSettlementHeaderMonetarySummation') as $node) {
-                $taxTotal = $this->number($this->text($node, 'TaxTotalAmount')) ?: $taxTotal;
-            }
+        $taxSummation = $this->nullableNumber($this->text($monetary, 'TaxTotalAmount'));
+        if ($taxSummation !== null) {
+            $taxTotal = $taxSummation;
         }
+        $taxInclusive = $this->nullableNumber($this->text($monetary, 'GrandTotalAmount'));
+        $payable = $this->nullableNumber($this->text($monetary, 'DuePayableAmount'));
         $totals = [
             'line_extension_amount' => $this->number($this->text($monetary, 'LineTotalAmount')),
-            'tax_exclusive_amount' => $this->number($this->text($monetary, 'TaxBasisTotalAmount')),
+            'tax_exclusive_amount' => $this->nullableNumber($this->text($monetary, 'TaxBasisTotalAmount')),
+            'tax_total' => $taxTotal,
             'tax_total_amount' => $taxTotal,
-            'tax_inclusive_amount' => $this->number($this->text($monetary, 'GrandTotalAmount')),
+            'tax_inclusive_amount' => $taxInclusive,
             'prepaid_amount' => $this->number($this->text($monetary, 'TotalPrepaidAmount')),
-            'payable_amount' => $this->number($this->text($monetary, 'DuePayableAmount')),
+            'payable_amount' => $payable ?? $taxInclusive,
         ];
 
         $lines = [];
@@ -377,10 +415,18 @@ class EInvoiceParserService
         $address = $this->child($party, 'PostalTradeAddress');
         $contact = $this->child($party, 'DefinedTradeContact');
         $taxId = '';
+        $taxNumber = '';
         foreach ($this->children($party, 'SpecifiedTaxRegistration') as $registration) {
-            $scheme = strtolower($this->attribute($this->child($registration, 'ID'), 'schemeID'));
+            $scheme = strtolower(trim($this->attribute($this->child($registration, 'ID'), 'schemeID')));
             $value = $this->text($registration, 'ID');
-            if (str_contains($scheme, 'vat') || str_contains($scheme, 'ust')) {
+            if (in_array($scheme, ['va', 'vat', 'ust'], true)
+                || strpos($scheme, 'vat') !== false
+                || strpos($scheme, 'ust') !== false) {
+                $taxId = $value;
+            } elseif ($scheme === 'fc') {
+                $taxNumber = $value;
+            } elseif ($scheme === '' && $taxId === '') {
+                // Preserve the historical behavior for registrations without a scheme ID.
                 $taxId = $value;
             }
         }
@@ -394,7 +440,7 @@ class EInvoiceParserService
         ];
         if ($seller) {
             $result += [
-                'tax_number' => '',
+                'tax_number' => $taxNumber,
                 'email' => $this->text($this->child($contact, 'EmailURIUniversalCommunication'), 'URIID'),
                 'phone' => $this->text($this->child($contact, 'TelephoneUniversalCommunication'), 'CompleteNumber'),
                 'iban' => '',
@@ -476,6 +522,9 @@ class EInvoiceParserService
             if ($decoded === false) {
                 $decoded = @gzinflate($stream, $limit);
             }
+            if ($decoded === false) {
+                $decoded = @gzdecode($stream, $limit);
+            }
             if ($decoded === false || strlen($decoded) > self::MAX_DECOMPRESSED_BYTES) {
                 return null;
             }
@@ -490,28 +539,178 @@ class EInvoiceParserService
         return $stream;
     }
 
-    private function filenameForPdfObject(string $pdf, string $objectId, string $dictionary, array $names): string
+    /**
+     * Read indirect objects, then expand any object streams into the same object-number map.
+     *
+     * @return array<int, array{dictionary:string,stream:?string}>
+     */
+    private function pdfObjects(string $pdf): array
     {
-        foreach ($names as $name) {
-            if (preg_match('/\.xml$/i', $name)) {
-                return basename($name);
+        $objects = [];
+        if (preg_match_all('/(?:^|[\r\n])\s*(\d+)\s+(\d+)\s+obj\b(.*?)\bendobj\b/s', $pdf, $matches, PREG_SET_ORDER)) {
+            foreach ($matches as $match) {
+                $body = $match[3];
+                $stream = null;
+                $dictionary = $body;
+                if (preg_match('/\bstream(?:\r\n|\n|\r)/', $body, $streamStart, PREG_OFFSET_CAPTURE)) {
+                    $offset = $streamStart[0][1] + strlen($streamStart[0][0]);
+                    $dictionary = substr($body, 0, $streamStart[0][1]);
+                    $stream = substr($body, $offset);
+                    if (preg_match('/\/Length\s+(\d+)(?!\s+\d+\s+R)\b/', $dictionary, $streamLength) === 1
+                        && (int)$streamLength[1] <= strlen($stream)) {
+                        $stream = substr($stream, 0, (int)$streamLength[1]);
+                    } else {
+                        $stream = preg_replace('/(?:\r\n|\n|\r)?endstream\s*$/', '', $stream) ?? $stream;
+                    }
+                }
+                $objects[(int)$match[1]] = ['dictionary' => $dictionary, 'stream' => $stream];
             }
         }
-        if (preg_match('/\/(?:UF|F)\s*\(([^)]{1,512})\)/', $dictionary, $match)) {
-            return basename($this->pdfUnescape($match[1]));
-        }
-        // Filename is commonly stored in the nearby Filespec object in the PDF.
-        $pos = strpos($pdf, $objectId . ' 0 obj');
-        $context = $pos === false ? '' : substr($pdf, max(0, $pos - 3000), 3000);
-        if (preg_match('/\/(?:UF|F)\s*\(([^)]{1,512}\.xml)\)/i', $context, $match)) {
-            return basename($this->pdfUnescape($match[1]));
-        }
-        foreach (['factur-x.xml', 'zugferd-invoice.xml', 'ZUGFeRD-invoice.xml', 'xrechnung.xml'] as $known) {
-            if (stripos($pdf, $known) !== false) {
-                return $known;
+
+        foreach ($objects as $object) {
+            if ($object['stream'] === null || preg_match('/\/Type\s*\/ObjStm\b/i', $object['dictionary']) !== 1) {
+                continue;
+            }
+            $decoded = $this->decodePdfStream($object['dictionary'], $object['stream']);
+            if ($decoded === null
+                || preg_match('/\/N\s+(\d+)\b/', $object['dictionary'], $countMatch) !== 1
+                || preg_match('/\/First\s+(\d+)\b/', $object['dictionary'], $firstMatch) !== 1) {
+                continue;
+            }
+            $count = (int)$countMatch[1];
+            $first = (int)$firstMatch[1];
+            if ($count < 1 || $first < 0 || $first > strlen($decoded)) {
+                continue;
+            }
+            $header = substr($decoded, 0, $first);
+            if (preg_match_all('/(\d+)\s+(\d+)/', $header, $pairs, PREG_SET_ORDER) !== $count) {
+                continue;
+            }
+            for ($i = 0; $i < $count; $i++) {
+                $number = (int)$pairs[$i][1];
+                $start = $first + (int)$pairs[$i][2];
+                $end = $i + 1 < $count ? $first + (int)$pairs[$i + 1][2] : strlen($decoded);
+                if ($start < $first || $end < $start || $end > strlen($decoded)) {
+                    continue;
+                }
+                $objects[$number] = ['dictionary' => substr($decoded, $start, $end - $start), 'stream' => null];
             }
         }
-        return '';
+        return $objects;
+    }
+
+    /**
+     * Return a raw PDF value for a dictionary key, preserving nested dictionaries/strings.
+     */
+    private function pdfDictionaryValue(string $dictionary, string $key): ?string
+    {
+        if (preg_match('/(?<![A-Za-z0-9])\/' . preg_quote($key, '/') . '\b\s*/', $dictionary, $match, PREG_OFFSET_CAPTURE) !== 1) {
+            return null;
+        }
+        $start = $match[0][1] + strlen($match[0][0]);
+        $length = strlen($dictionary);
+        if ($start >= $length) {
+            return null;
+        }
+        if (substr($dictionary, $start, 2) === '<<') {
+            $depth = 0;
+            for ($i = $start; $i < $length - 1; $i++) {
+                $pair = substr($dictionary, $i, 2);
+                if ($pair === '<<') {
+                    $depth++;
+                    $i++;
+                } elseif ($pair === '>>') {
+                    $depth--;
+                    $i++;
+                    if ($depth === 0) {
+                        return substr($dictionary, $start, $i - $start + 1);
+                    }
+                }
+            }
+            return null;
+        }
+        $first = $dictionary[$start];
+        if ($first === '(') {
+            $depth = 1;
+            $escaped = false;
+            for ($i = $start + 1; $i < $length; $i++) {
+                $char = $dictionary[$i];
+                if ($escaped) {
+                    $escaped = false;
+                } elseif ($char === '\\') {
+                    $escaped = true;
+                } elseif ($char === '(') {
+                    $depth++;
+                } elseif ($char === ')' && --$depth === 0) {
+                    return substr($dictionary, $start, $i - $start + 1);
+                }
+            }
+            return null;
+        }
+        if ($first === '<') {
+            $end = strpos($dictionary, '>', $start + 1);
+            return $end === false ? null : substr($dictionary, $start, $end - $start + 1);
+        }
+        if (preg_match('/^\d+\s+\d+\s+R\b/', substr($dictionary, $start), $reference) === 1) {
+            return $reference[0];
+        }
+        if (preg_match('/^[^\s<>\[\]()]+/', substr($dictionary, $start), $token) === 1) {
+            return $token[0];
+        }
+        return null;
+    }
+
+    private function decodePdfString(string $token): string
+    {
+        $token = trim($token);
+        if ($token === '') {
+            return '';
+        }
+        if ($token[0] === '(' && str_ends_with($token, ')')) {
+            $value = $this->pdfUnescape(substr($token, 1, -1));
+        } elseif ($token[0] === '<' && str_ends_with($token, '>') && !str_starts_with($token, '<<')) {
+            $hex = preg_replace('/\s+/', '', substr($token, 1, -1)) ?? '';
+            if ((strlen($hex) % 2) !== 0) {
+                $hex .= '0';
+            }
+            $value = @hex2bin($hex);
+            if (!is_string($value)) {
+                return '';
+            }
+        } else {
+            return '';
+        }
+        if (str_starts_with($value, "\xFE\xFF")) {
+            return $this->utf16BeToUtf8(substr($value, 2));
+        }
+        return $value;
+    }
+
+    private function utf16BeToUtf8(string $value): string
+    {
+        $result = '';
+        $length = strlen($value);
+        for ($i = 0; $i + 1 < $length; $i += 2) {
+            $codepoint = (ord($value[$i]) << 8) | ord($value[$i + 1]);
+            if ($codepoint >= 0xD800 && $codepoint <= 0xDBFF && $i + 3 < $length) {
+                $low = (ord($value[$i + 2]) << 8) | ord($value[$i + 3]);
+                if ($low >= 0xDC00 && $low <= 0xDFFF) {
+                    $codepoint = 0x10000 + (($codepoint - 0xD800) << 10) + ($low - 0xDC00);
+                    $i += 2;
+                }
+            }
+            if ($codepoint <= 0x7F) {
+                $result .= chr($codepoint);
+            } elseif ($codepoint <= 0x7FF) {
+                $result .= chr(0xC0 | ($codepoint >> 6)) . chr(0x80 | ($codepoint & 0x3F));
+            } elseif ($codepoint <= 0xFFFF) {
+                $result .= chr(0xE0 | ($codepoint >> 12)) . chr(0x80 | (($codepoint >> 6) & 0x3F)) . chr(0x80 | ($codepoint & 0x3F));
+            } else {
+                $result .= chr(0xF0 | ($codepoint >> 18)) . chr(0x80 | (($codepoint >> 12) & 0x3F))
+                    . chr(0x80 | (($codepoint >> 6) & 0x3F)) . chr(0x80 | ($codepoint & 0x3F));
+            }
+        }
+        return $result;
     }
 
     private function looksLikeXml(string $value): bool
@@ -591,6 +790,12 @@ class EInvoiceParserService
             return 0.0;
         }
         return is_numeric($value) ? (float)$value : 0.0;
+    }
+
+    private function nullableNumber(string $value): ?float
+    {
+        $value = trim($value);
+        return $value !== '' && is_numeric($value) ? (float)$value : null;
     }
 
     private function date(string $value, string $format = ''): string

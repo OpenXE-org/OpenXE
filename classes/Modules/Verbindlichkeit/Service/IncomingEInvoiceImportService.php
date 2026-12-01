@@ -43,19 +43,57 @@ class IncomingEInvoiceImportService
             ? (string)$context['ersteller']
             : 'E-Rechnung-Import';
 
-        $existingFileId = $this->findFileIdBySha256($sha256);
-        if ($existingFileId > 0) {
-            return [
+        $existingFile = $this->findActiveDuplicateBySha256($sha256);
+        if ($existingFile !== null) {
+            $existingFileId = (int)$existingFile['file_id'];
+            $existingLiabilityId = (int)($existingFile['liability_id'] ?? 0);
+            $result = [
                 'status' => 'duplicate',
                 'sha256' => $sha256,
                 'file_id' => $existingFileId,
             ];
+            if ($existingLiabilityId > 0) {
+                $result['liability_id'] = $existingLiabilityId;
+                $result['verbindlichkeit_id'] = $existingLiabilityId;
+                if ($this->shouldArchiveEml($context)) {
+                    $emlSha256 = hash('sha256', (string)$context['eml_content']);
+                    $emlArchived = false;
+                    if (!$this->isFileLinkedToLiabilityBySha256($emlSha256, $existingLiabilityId)) {
+                        $this->archiveEml($filename, $existingLiabilityId, '', $context);
+                        $emlArchived = true;
+                    }
+                    $result['eml_archived'] = $emlArchived;
+                }
+            }
+
+            return $result;
         }
 
         $parsed = $this->getParser()->parseContent($content, $filename);
         if (empty($parsed) || empty($parsed['format'])) {
             $fallbackDocscan = !array_key_exists('fallback_docscan', $context)
                 || (bool)$context['fallback_docscan'];
+            if ($this->isXml($content, $filename)) {
+                $result = [
+                    'status' => 'unreadable_xml',
+                    'klaerfall' => true,
+                    'sha256' => $sha256,
+                    'error' => 'XML-Anhang konnte nicht als gueltige E-Rechnung geparst werden',
+                ];
+                if ($fallbackDocscan) {
+                    $fileId = $this->createDocscanFile(
+                        $content,
+                        $filename,
+                        $context,
+                        $sha256,
+                        'Unlesbare XML-Datei – manuelle Pruefung erforderlich; SHA-256: ' . $sha256
+                    );
+                    $this->saveFileSha256($fileId, $sha256);
+                    $result['file_id'] = $fileId;
+                }
+
+                return $result;
+            }
             if ($this->isPdf($content, $filename) && $fallbackDocscan) {
                 $fileId = $this->createDocscanFile($content, $filename, $context, $sha256);
                 $this->saveFileSha256($fileId, $sha256);
@@ -77,20 +115,12 @@ class IncomingEInvoiceImportService
         $adresseId = $this->matchSupplierId($parsed);
         $context['_matched_adresse_id'] = $adresseId;
         $invoiceNumber = $this->stringValue($parsed['document']['invoice_number'] ?? '');
-        $issueDate = $this->normaliseDate($parsed['document']['issue_date'] ?? '', date('Y-m-d'));
-        $totals = isset($parsed['totals']) && is_array($parsed['totals']) ? $parsed['totals'] : [];
-        $grossAmount = array_key_exists('payable_amount', $totals) && is_numeric($totals['payable_amount'])
-            ? $this->floatValue($totals['payable_amount'])
-            : $this->floatValue($totals['tax_inclusive_amount'] ?? 0);
-        $duplicate = $this->findLiabilityDuplicate($adresseId, $invoiceNumber, $issueDate, $grossAmount);
-        if ($duplicate !== null) {
-            return [
-                'status' => 'duplicate',
-                'sha256' => $sha256,
-                'liability_id' => (int)$duplicate['id'],
-                'adresse_id' => $adresseId,
-                'format' => (string)$parsed['format'],
-            ];
+        $issueDate = $this->normaliseDate($parsed['document']['issue_date'] ?? '', '0000-00-00');
+        if ($adresseId > 0 && $invoiceNumber !== '') {
+            $existingLiability = $this->findLiabilityBySupplierAndInvoice($adresseId, $invoiceNumber);
+            if ($existingLiability !== null) {
+                $context['_existing_liability_id'] = (int)$existingLiability['id'];
+            }
         }
 
         $liabilityId = (int)$this->app->erp->CreateVerbindlichkeit($adresseId, $issueDate);
@@ -123,22 +153,10 @@ class IncomingEInvoiceImportService
             throw $e;
         }
 
-        if (!empty($context['save_eml']) && !empty($context['eml_content'])) {
-            $emlFilename = pathinfo($this->cleanFilename($filename), PATHINFO_FILENAME);
-            if ($emlFilename === '') {
-                $emlFilename = 'erechnung_' . $liabilityId;
-            }
-            $this->createLiabilityFile(
-                (string)$context['eml_content'],
-                $emlFilename . '.eml',
-                $liabilityId,
-                'Sonstige',
-                'Original-E-Mail zur E-Rechnung',
-                'Unveraenderte Original-E-Mail zum E-Rechnung-Import; SHA-256: '
-                    . hash('sha256', (string)$context['eml_content']),
-                $invoiceNumber,
-                $context
-            );
+        if ($this->shouldArchiveEml($context)) {
+            // Deliberately outside the roll-back block above: the active liability and its
+            // verified original remain available for exact-hash EML recovery on retry.
+            $this->archiveEml($filename, $liabilityId, $invoiceNumber, $context);
         }
 
         return [
@@ -166,28 +184,61 @@ class IncomingEInvoiceImportService
         $totals = isset($parsed['totals']) && is_array($parsed['totals']) ? $parsed['totals'] : [];
 
         $invoiceNumber = $this->stringValue($document['invoice_number'] ?? '');
-        $issueDate = $this->normaliseDate($document['issue_date'] ?? '', date('Y-m-d'));
+        $issueDate = $this->normaliseDate($document['issue_date'] ?? '', '0000-00-00');
         $dueDate = $this->normaliseDate($document['due_date'] ?? '', '0000-00-00');
+        $currency = $this->stringValue($document['currency'] ?? '');
         $orderReference = $this->stringValue($document['order_reference'] ?? '');
         $bestellungId = $this->matchOrderId($orderReference, $adresseId);
         $taxBuckets = $this->calculateTaxBuckets(
             isset($parsed['tax_breakdown']) && is_array($parsed['tax_breakdown']) ? $parsed['tax_breakdown'] : []
         );
 
-        $payableAmount = array_key_exists('payable_amount', $totals) && is_numeric($totals['payable_amount'])
-            ? $this->floatValue($totals['payable_amount'])
-            : $this->floatValue($totals['tax_inclusive_amount'] ?? 0);
+        $payableAmount = $this->nullableFloatValue($totals['payable_amount'] ?? null);
+        $typeCode = $this->stringValue($parsed['type_code'] ?? '');
+        if ($typeCode === '') {
+            $typeCode = $this->stringValue($document['type_code'] ?? '');
+        }
+        $isCreditNote = ($parsed['format'] ?? '') === 'ubl_creditnote'
+            || in_array($typeCode, ['381'], true);
+        $betrag = $payableAmount ?? 0.0;
+        if ($isCreditNote) {
+            $betrag = $payableAmount !== null ? -abs($payableAmount) : 0.0;
+            $taxBuckets['summenormal'] = -abs($taxBuckets['summenormal']);
+            $taxBuckets['summeermaessigt'] = -abs($taxBuckets['summeermaessigt']);
+        }
+
+        $missingFields = [];
+        if ($invoiceNumber === '') {
+            $missingFields['invoice_number'] = true;
+        }
+        if ($issueDate === '0000-00-00') {
+            $missingFields['issue_date'] = true;
+        }
+        if ($currency === '') {
+            $missingFields['currency'] = true;
+        }
+        if ($payableAmount === null) {
+            $missingFields['payable_amount'] = true;
+        }
+        if (isset($parsed['missing_fields']) && is_array($parsed['missing_fields'])) {
+            foreach ($parsed['missing_fields'] as $missingField) {
+                $missingField = $this->stringValue($missingField);
+                if (in_array($missingField, ['invoice_number', 'issue_date', 'currency', 'payable_amount'], true)) {
+                    $missingFields[$missingField] = true;
+                }
+            }
+        }
 
         $skonto = $this->floatValue($parsed['skonto']['percent'] ?? 0);
         $skontoDays = max(0, (int)($parsed['skonto']['days'] ?? 0));
         $skontobis = $this->normaliseDate($parsed['skonto']['due_date'] ?? '', '0000-00-00');
-        if ($skontobis === '0000-00-00' && $skonto != 0.0 && $skontoDays > 0) {
+        if ($skontobis === '0000-00-00' && $skonto != 0.0 && $skontoDays > 0 && $issueDate !== '0000-00-00') {
             $skontobis = (new \DateTimeImmutable($issueDate))->modify('+' . $skontoDays . ' days')->format('Y-m-d');
         }
 
         $klaerfall = $adresseId <= 0;
         $klaergrund = '';
-        if ($klaerfall) {
+        if ($adresseId <= 0) {
             $supplierDetails = array_filter([
                 $this->stringValue($seller['name'] ?? ''),
                 $this->stringValue($seller['vat_id'] ?? ''),
@@ -199,6 +250,42 @@ class IncomingEInvoiceImportService
             $klaergrund = 'Lieferant konnte nicht automatisch zugeordnet werden ('
                 . (!empty($supplierDetails) ? implode(', ', $supplierDetails) : 'keine Lieferantendaten')
                 . ').';
+        }
+        if (!empty($missingFields)) {
+            $fieldLabels = [
+                'invoice_number' => 'Rechnungsnummer',
+                'issue_date' => 'Rechnungsdatum',
+                'currency' => 'Waehrung',
+                'payable_amount' => 'Zahlbetrag',
+            ];
+            $missingLabels = [];
+            foreach ($fieldLabels as $field => $label) {
+                if (!empty($missingFields[$field])) {
+                    $missingLabels[] = $label;
+                }
+            }
+            $klaerfall = true;
+            $klaergrund = $this->appendKlaergrund(
+                $klaergrund,
+                'Pflichtangaben fehlen: ' . implode(', ', $missingLabels)
+            );
+        }
+        $existingLiabilityId = (int)($context['_existing_liability_id'] ?? 0);
+        if ($existingLiabilityId > 0) {
+            $klaerfall = true;
+            $klaergrund = $this->appendKlaergrund(
+                $klaergrund,
+                'Moegliche Dublette / geaenderte Rechnungsversion zu Verbindlichkeit #'
+                    . $existingLiabilityId . ' (abweichender SHA-256)'
+            );
+        }
+        if ($isCreditNote) {
+            $klaerfall = true;
+            $klaergrund = $this->appendKlaergrund(
+                $klaergrund,
+                'Eingangs-Gutschrift (CreditNote/Typ 381) – Betrag negativ verbucht, '
+                    . 'bitte vor Buchung/Verrechnung pruefen'
+            );
         }
 
         $auditNote = $this->buildAuditNote($parsed, $context);
@@ -228,8 +315,8 @@ class IncomingEInvoiceImportService
             'rechnungsdatum' => $issueDate,
             'eingangsdatum' => date('Y-m-d'),
             'zahlbarbis' => $dueDate,
-            'betrag' => $payableAmount,
-            'waehrung' => $this->stringValue($document['currency'] ?? ''),
+            'betrag' => $betrag,
+            'waehrung' => $currency,
             'ustid' => $this->stringValue($seller['vat_id'] ?? ''),
             'ustnormal' => $taxBuckets['steuersatz_normal'],
             'summenormal' => $taxBuckets['summenormal'],
@@ -311,21 +398,66 @@ class IncomingEInvoiceImportService
 
     private function findFileIdBySha256(string $sha256): int
     {
+        $row = $this->findActiveDuplicateBySha256($sha256);
+
+        return (int)($row['file_id'] ?? 0);
+    }
+
+    /**
+     * Only original files belonging to an active liability or DocScan are import duplicates.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function findActiveDuplicateBySha256(string $sha256): ?array
+    {
         if (!$this->columnExists('datei_version', 'sha256')) {
-            return 0;
+            return null;
         }
 
         try {
             $row = $this->app->DB->SelectRow(
-                "SELECT `datei` AS `file_id` FROM `datei_version` WHERE `sha256` = '"
-                . $this->app->DB->real_escape_string($sha256)
-                . "' ORDER BY `id` DESC LIMIT 1"
+                'SELECT `datei_version`.`datei` AS `file_id`, `verbindlichkeit`.`id` AS `liability_id`'
+                . ' FROM `datei_version`'
+                . ' INNER JOIN `datei` ON `datei`.`id` = `datei_version`.`datei`'
+                . ' INNER JOIN `datei_stichwoerter` ON `datei_stichwoerter`.`datei` = `datei`.`id`'
+                . " LEFT JOIN `verbindlichkeit` ON `datei_stichwoerter`.`objekt` = 'Verbindlichkeit'"
+                . ' AND `verbindlichkeit`.`id` = `datei_stichwoerter`.`parameter`'
+                . " AND `verbindlichkeit`.`status` <> 'storniert'"
+                . " WHERE `datei_version`.`sha256` = '" . $this->app->DB->real_escape_string($sha256) . "'"
+                . ' AND `datei`.`geloescht` = 0'
+                . " AND (`datei_stichwoerter`.`objekt` = 'DocScan' OR `verbindlichkeit`.`id` IS NOT NULL)"
+                . ' ORDER BY `datei_version`.`id` DESC,'
+                . ' CASE WHEN `verbindlichkeit`.`id` IS NOT NULL THEN 0 ELSE 1 END ASC LIMIT 1'
             );
         } catch (Throwable $e) {
-            return 0;
+            return null;
         }
 
-        return (int)($row['file_id'] ?? 0);
+        return !empty($row) && (int)($row['file_id'] ?? 0) > 0 ? $row : null;
+    }
+
+    private function isFileLinkedToLiabilityBySha256(string $sha256, int $liabilityId): bool
+    {
+        if ($liabilityId <= 0 || !$this->columnExists('datei_version', 'sha256')) {
+            return false;
+        }
+
+        try {
+            $row = $this->app->DB->SelectRow(
+                'SELECT `datei_version`.`datei` AS `file_id` FROM `datei_version`'
+                . ' INNER JOIN `datei` ON `datei`.`id` = `datei_version`.`datei`'
+                . ' INNER JOIN `datei_stichwoerter` ON `datei_stichwoerter`.`datei` = `datei`.`id`'
+                . " WHERE `datei_version`.`sha256` = '" . $this->app->DB->real_escape_string($sha256) . "'"
+                . ' AND `datei`.`geloescht` = 0'
+                . " AND `datei_stichwoerter`.`objekt` = 'Verbindlichkeit'"
+                . ' AND `datei_stichwoerter`.`parameter` = ' . $liabilityId
+                . ' ORDER BY `datei_version`.`id` DESC LIMIT 1'
+            );
+        } catch (Throwable $e) {
+            return false;
+        }
+
+        return !empty($row) && (int)($row['file_id'] ?? 0) > 0;
     }
 
     private function saveFileSha256(int $fileId, string $sha256): void
@@ -378,25 +510,45 @@ class IncomingEInvoiceImportService
         return strpos(substr($content, 0, 1024), '%PDF-') !== false;
     }
 
+    private function isXml(string $content, string $filename): bool
+    {
+        if (strtolower(pathinfo($filename, PATHINFO_EXTENSION)) === 'xml') {
+            return true;
+        }
+
+        return preg_match(
+            '/^\s*(?:\xEF\xBB\xBF)?<(?:\?xml\b|[A-Za-z_][\w:.-]*(?:\s|>))/s',
+            substr($content, 0, 4096)
+        ) === 1;
+    }
+
     /**
      * @param array<string, mixed> $context
      */
-    private function createDocscanFile(string $content, string $filename, array $context, string $sha256): int
+    private function createDocscanFile(
+        string $content,
+        string $filename,
+        array $context,
+        string $sha256,
+        string $description = ''
+    ): int
     {
         $fileId = (int)$this->app->erp->CreateDatei(
             $this->cleanFilename($filename),
             'E-Rechnung-Eingang (DocScan)',
-            'Nicht als E-Rechnung erkanntes PDF; SHA-256: ' . $sha256,
+            $description !== '' ? $description : 'Nicht als E-Rechnung erkanntes PDF; SHA-256: ' . $sha256,
             '',
             $content,
             (string)$context['ersteller'],
             false,
             '',
+            true,
             true
         );
         if ($fileId <= 0) {
-            throw new RuntimeException('PDF konnte nicht im DMS angelegt werden.');
+            throw new RuntimeException('Datei konnte nicht im DMS angelegt werden.');
         }
+        $this->verifyStoredFile($fileId, $content, $sha256);
 
         $this->app->DB->Insert(
             'INSERT INTO `docscan` (`id`, `datei`, `kategorie`) VALUES (NULL, ' . $fileId . ', NULL)'
@@ -432,11 +584,99 @@ class IncomingEInvoiceImportService
             $liabilityId,
             '',
             false,
+            true,
+            -1,
             true
         );
         if ($fileId <= 0) {
             throw new RuntimeException('Originaldatei konnte nicht im DMS angelegt werden.');
         }
+        $this->verifyStoredFile($fileId, $content, hash('sha256', $content));
+
+        return $fileId;
+    }
+
+    private function verifyStoredFile(int $fileId, string $content, string $sha256): void
+    {
+        $storedBytes = null;
+        try {
+            if (method_exists($this->app->erp, 'GetDatei')) {
+                $storedBytes = $this->app->erp->GetDatei($fileId);
+            }
+            if (!is_string($storedBytes) && method_exists($this->app->erp, 'GetDateiPfad')) {
+                $path = $this->app->erp->GetDateiPfad($fileId);
+                if (is_string($path) && $path !== '' && is_file($path) && is_readable($path)) {
+                    $storedBytes = @file_get_contents($path);
+                }
+            }
+        } catch (Throwable $e) {
+            $this->cleanupFailedStoredFile($fileId);
+            throw new RuntimeException(
+                'DMS-Integritaetspruefung fehlgeschlagen: archivierte Datei konnte nicht gelesen werden.',
+                0,
+                $e
+            );
+        }
+
+        if (!is_string($storedBytes) || $storedBytes === ''
+            || strlen($storedBytes) !== strlen($content)
+            || !hash_equals($sha256, hash('sha256', $storedBytes))) {
+            $this->cleanupFailedStoredFile($fileId);
+            throw new RuntimeException(
+                'DMS-Integritaetspruefung fehlgeschlagen: gespeicherte Laenge oder SHA-256 weicht vom Original ab.'
+            );
+        }
+    }
+
+    private function cleanupFailedStoredFile(int $fileId): void
+    {
+        if ($fileId <= 0) {
+            return;
+        }
+        try {
+            $this->app->DB->Update(
+                'UPDATE `datei` SET `geloescht` = 1 WHERE `id` = ' . $fileId . ' LIMIT 1'
+            );
+            $this->app->DB->Delete(
+                'DELETE FROM `datei_stichwoerter` WHERE `datei` = ' . $fileId
+            );
+        } catch (Throwable $cleanupError) {
+            // Do not mask the primary DMS integrity exception
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    private function shouldArchiveEml(array $context): bool
+    {
+        return !empty($context['save_eml'])
+            && isset($context['eml_content'])
+            && (string)$context['eml_content'] !== '';
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    private function archiveEml(string $filename, int $liabilityId, string $number, array $context): int
+    {
+        $emlContent = (string)$context['eml_content'];
+        $emlSha256 = hash('sha256', $emlContent);
+        $emlFilename = pathinfo($this->cleanFilename($filename), PATHINFO_FILENAME);
+        if ($emlFilename === '') {
+            $emlFilename = 'erechnung_' . $liabilityId;
+        }
+        $fileId = $this->createLiabilityFile(
+            $emlContent,
+            $emlFilename . '.eml',
+            $liabilityId,
+            'Sonstige',
+            'Original-E-Mail zur E-Rechnung',
+            'Unveraenderte Original-E-Mail zum E-Rechnung-Import; SHA-256: ' . $emlSha256,
+            $number,
+            $context
+        );
+        $this->saveFileSha256($fileId, $emlSha256);
 
         return $fileId;
     }
@@ -459,47 +699,23 @@ class IncomingEInvoiceImportService
     }
 
     /**
-     * @param array<string, mixed> $parsed
      * @return array<string, mixed>|null
      */
-    private function findLiabilityDuplicate(
-        int $adresseId,
-        string $invoiceNumber,
-        string $issueDate = '',
-        float $grossAmount = 0.0
-    ): ?array {
-        if ($invoiceNumber === '') {
+    private function findLiabilityBySupplierAndInvoice(int $adresseId, string $invoiceNumber): ?array
+    {
+        if ($adresseId <= 0 || $invoiceNumber === '') {
             return null;
         }
 
         $escapedNumber = $this->app->DB->real_escape_string($invoiceNumber);
-        if ($adresseId > 0) {
-            $row = $this->app->DB->SelectRow(
-                'SELECT `id`, `adresse`, `rechnung`, `status` FROM `verbindlichkeit`'
-                . ' WHERE `adresse` = ' . $adresseId
-                . " AND `rechnung` = '" . $escapedNumber . "'"
-                . " AND `status` <> 'storniert' ORDER BY `id` DESC LIMIT 1"
-            );
+        $row = $this->app->DB->SelectRow(
+            'SELECT `id`, `adresse`, `rechnung`, `status` FROM `verbindlichkeit`'
+            . ' WHERE `adresse` = ' . $adresseId
+            . " AND `rechnung` = '" . $escapedNumber . "'"
+            . " AND `status` <> 'storniert' ORDER BY `id` DESC LIMIT 1"
+        );
 
-            return !empty($row) ? $row : null;
-        }
-
-        // Unknown supplier fallback: match on invoice number + issue date + gross amount (P2-5)
-        if ($issueDate !== '' && $issueDate !== '0000-00-00' && $grossAmount != 0.0) {
-            $escapedDate = $this->app->DB->real_escape_string($issueDate);
-            $amountSql = number_format($grossAmount, 2, '.', '');
-            $row = $this->app->DB->SelectRow(
-                'SELECT `id`, `adresse`, `rechnung`, `status` FROM `verbindlichkeit`'
-                . " WHERE `adresse` = 0 AND `rechnung` = '" . $escapedNumber . "'"
-                . " AND `rechnungsdatum` = '" . $escapedDate . "'"
-                . " AND ABS(`betrag` - {$amountSql}) < 0.01"
-                . " AND `status` <> 'storniert' ORDER BY `id` DESC LIMIT 1"
-            );
-
-            return !empty($row) ? $row : null;
-        }
-
-        return null;
+        return !empty($row) ? $row : null;
     }
 
     /**
@@ -737,6 +953,24 @@ class IncomingEInvoiceImportService
     private function stringValue($value): string
     {
         return is_scalar($value) ? trim((string)$value) : '';
+    }
+
+    private function appendKlaergrund(string $klaergrund, string $reason): string
+    {
+        return $klaergrund !== '' ? $klaergrund . ' ' . $reason : $reason;
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private function nullableFloatValue($value): ?float
+    {
+        if ($value === null || !is_numeric($value)) {
+            return null;
+        }
+        $number = (float)$value;
+
+        return is_finite($number) ? $number : null;
     }
 
     /**

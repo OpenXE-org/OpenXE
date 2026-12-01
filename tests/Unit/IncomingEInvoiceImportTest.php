@@ -12,7 +12,9 @@ class IncomingEInvoiceImportMockDB
     public $addresses = [];
     public $orders = [];
     public $liabilities = [];
+    public $files = [];
     public $fileVersions = [];
+    public $fileKeywords = [];
     public $docscan = [];
     public $updates = [];
     public $queries = [];
@@ -62,10 +64,45 @@ class IncomingEInvoiceImportMockDB
         $this->queries[] = $sql;
         if (stripos($sql, 'FROM `datei_version`') !== false) {
             $sha256 = $this->extractQuotedComparison($sql, 'sha256');
+            $linkedLiabilityId = 0;
+            if (preg_match('/`datei_stichwoerter`\.`parameter`\s*=\s*(\d+)/i', $sql, $matches) === 1) {
+                $linkedLiabilityId = (int)$matches[1];
+            }
             foreach (array_reverse($this->fileVersions, true) as $fileId => $versions) {
                 foreach (array_reverse($versions) as $version) {
-                    if (($version['sha256'] ?? '') === $sha256 && $sha256 !== '') {
-                        return ['file_id' => $fileId];
+                    if (($version['sha256'] ?? '') !== $sha256 || $sha256 === '') {
+                        continue;
+                    }
+                    if ((int)($this->files[$fileId]['geloescht'] ?? 0) !== 0) {
+                        continue;
+                    }
+                    $links = array_values(array_filter($this->fileKeywords, static function (array $keyword) use ($fileId): bool {
+                        return (int)$keyword['file_id'] === (int)$fileId;
+                    }));
+                    if ($linkedLiabilityId > 0) {
+                        foreach ($links as $link) {
+                            if ($link['objekt'] === 'Verbindlichkeit' && (int)$link['parameter'] === $linkedLiabilityId) {
+                                return ['file_id' => $fileId];
+                            }
+                        }
+                        continue;
+                    }
+
+                    $docscanMatch = false;
+                    foreach ($links as $link) {
+                        if ($link['objekt'] === 'Verbindlichkeit') {
+                            $liabilityId = (int)$link['parameter'];
+                            $liability = $this->liabilities[$liabilityId] ?? null;
+                            if ($liability !== null && (string)($liability['status'] ?? '') !== 'storniert') {
+                                return ['file_id' => $fileId, 'liability_id' => $liabilityId];
+                            }
+                        }
+                        if ($link['objekt'] === 'DocScan') {
+                            $docscanMatch = true;
+                        }
+                    }
+                    if ($docscanMatch) {
+                        return ['file_id' => $fileId, 'liability_id' => null];
                     }
                 }
             }
@@ -123,6 +160,16 @@ class IncomingEInvoiceImportMockDB
             }
             return;
         }
+        if (stripos($sql, 'UPDATE `datei`') === 0) {
+            if (preg_match('/WHERE `id` = (\d+)/i', $sql, $matches) !== 1) {
+                return;
+            }
+            $fileId = (int)$matches[1];
+            if (isset($this->files[$fileId])) {
+                $this->files[$fileId]['geloescht'] = 1;
+            }
+            return;
+        }
         if (stripos($sql, 'UPDATE `datei_version`') === 0) {
             $sha256 = $this->extractQuotedComparison($sql, 'sha256');
             if (preg_match('/WHERE `datei` = (\d+)/i', $sql, $matches) !== 1) {
@@ -133,6 +180,20 @@ class IncomingEInvoiceImportMockDB
                 $lastVersion = count($this->fileVersions[$fileId]) - 1;
                 $this->fileVersions[$fileId][$lastVersion]['sha256'] = $sha256;
             }
+        }
+    }
+
+    public function Delete($sql)
+    {
+        $this->queries[] = $sql;
+        if (stripos($sql, 'DELETE FROM `datei_stichwoerter`') === 0 && preg_match('/WHERE `datei` = (\d+)/i', $sql, $matches) === 1) {
+            $fileId = (int)$matches[1];
+            $this->fileKeywords = array_values(array_filter(
+                $this->fileKeywords,
+                static function (array $kw) use ($fileId): bool {
+                    return (int)($kw['file_id'] ?? 0) !== $fileId;
+                }
+            ));
         }
     }
 
@@ -193,6 +254,9 @@ class IncomingEInvoiceImportMockERP
     public $files = [];
     public $keywords = [];
     public $failNextFileCreate = false;
+    public $failNextEmlCreate = false;
+    public $truncateNextFileCreate = false;
+    public $returnZeroNextFileCreate = false;
     private $nextLiabilityId = 1;
     private $nextFileId = 100;
 
@@ -241,7 +305,9 @@ class IncomingEInvoiceImportMockERP
             $geschuetzt,
             'CreateDateiWithStichwort'
         );
-        $this->AddDateiStichwort($fileId, $subjekt, $objekt, $parameter);
+        if ($fileId > 0) {
+            $this->AddDateiStichwort($fileId, $subjekt, $objekt, $parameter);
+        }
 
         return $fileId;
     }
@@ -268,21 +334,41 @@ class IncomingEInvoiceImportMockERP
         );
     }
 
+    public function GetDatei($fileId)
+    {
+        return isset($this->files[$fileId]) ? $this->files[$fileId]['content'] : false;
+    }
+
     public function AddDateiStichwort($id, $subjekt, $objekt, $parameter)
     {
-        $this->keywords[] = [
+        $keyword = [
             'file_id' => $id,
             'subjekt' => $subjekt,
             'objekt' => $objekt,
             'parameter' => $parameter,
         ];
+        $this->keywords[] = $keyword;
+        $this->db->fileKeywords[] = $keyword;
     }
 
     private function createFileRecord($name, $title, $description, $content, $creator, $protected, $method): int
     {
-        if (!empty($this->failNextFileCreate)) {
-            $this->failNextFileCreate = false;
+        $isEml = substr((string)$name, -4) === '.eml';
+        if (!empty($this->failNextFileCreate) || ($isEml && !empty($this->failNextEmlCreate))) {
+            if ($isEml) {
+                $this->failNextEmlCreate = false;
+            } else {
+                $this->failNextFileCreate = false;
+            }
             throw new RuntimeException('Simulated DMS write failure');
+        }
+        if (!empty($this->returnZeroNextFileCreate)) {
+            $this->returnZeroNextFileCreate = false;
+            return 0;
+        }
+        if (!empty($this->truncateNextFileCreate)) {
+            $this->truncateNextFileCreate = false;
+            $content = substr($content, 0, max(0, strlen($content) - 1));
         }
         $fileId = $this->nextFileId++;
         $this->files[$fileId] = [
@@ -295,6 +381,7 @@ class IncomingEInvoiceImportMockERP
             'geschuetzt' => $protected,
             'method' => $method,
         ];
+        $this->db->files[$fileId] = ['id' => $fileId, 'geloescht' => 0];
         $this->db->fileVersions[$fileId] = [[
             'id' => $fileId,
             'datei' => $fileId,
@@ -340,6 +427,17 @@ class IncomingEInvoiceImportTest
         $this->testPdfDocscanFallback();
         $this->testDmsFailureRollsBackLiabilityAndAllowsRetry();
         $this->testUnknownSupplierDuplicateDetection();
+        $this->testDmsReadBackIntegrityFailure();
+        $this->testSha256DuplicateScope();
+        $this->testModifiedInvoiceVersionIsKlaerfall();
+        $this->testEmlFailureAndExactDuplicateRecovery();
+        $this->testUblCreditNote();
+        $this->testCiiCreditNote();
+        $this->testSelfBilledInvoice389StaysPositive();
+        $this->testMissingMandatoryFields();
+        $this->testExplicitZeroPayableAmount();
+        $this->testUnreadableXml();
+        $this->testCiiVatSchemeSupplierMatching();
 
         echo "----------------------------------------------------\n";
         echo "Tests completed: {$this->passed} passed, {$this->failed} failed.\n";
@@ -438,7 +536,7 @@ class IncomingEInvoiceImportTest
 
     private function testDuplicateDetection(): void
     {
-        echo "\nTest 4: SHA-256 and supplier + invoice-number duplicate detection\n";
+        echo "\nTest 4: Exact SHA-256 duplicate detection is idempotent\n";
         [$service, $db, $erp, $parser] = $this->createEnvironment();
         $db->addresses = [
             ['id' => 13, 'name' => 'Exact Name GmbH', 'ustid' => '', 'iban' => '', 'email' => '', 'geloescht' => 0],
@@ -454,22 +552,7 @@ class IncomingEInvoiceImportTest
         $this->assertSame($first['file_id'], $second['file_id'], 'SHA-256 duplicate returns original DMS file');
         $this->assertSame(1, count($parser->calls), 'SHA-256 duplicate is detected before parsing');
         $this->assertSame(1, count($erp->createdLiabilities), 'SHA-256 duplicate creates no second liability');
-
-        [$service2, $db2, $erp2, $parser2] = $this->createEnvironment();
-        $db2->addresses = $db->addresses;
-        $contentA = '<Invoice>version-a</Invoice>';
-        $contentB = '<Invoice>version-b</Invoice>';
-        $parser2->results[$contentA] = $this->parsedInvoice([
-            'document' => ['invoice_number' => 'RE-DUP-1'],
-        ]);
-        $parser2->results[$contentB] = $this->parsedInvoice([
-            'document' => ['invoice_number' => 'RE-DUP-1'],
-        ]);
-        $firstInvoice = $service2->importAttachment($contentA, 'a.xml');
-        $secondInvoice = $service2->importAttachment($contentB, 'b.xml');
-        $this->assertSame('duplicate', $secondInvoice['status'], 'Different file with same supplier and invoice number is duplicate');
-        $this->assertSame($firstInvoice['liability_id'], $secondInvoice['liability_id'], 'Business duplicate returns existing liability');
-        $this->assertSame(1, count($erp2->createdLiabilities), 'Business duplicate creates no additional liability');
+        $this->assertSame($first['liability_id'], $second['verbindlichkeit_id'], 'Exact duplicate returns its active liability');
     }
 
     private function testProtectedArchiveAndEml(): void
@@ -597,7 +680,7 @@ class IncomingEInvoiceImportTest
 
     private function testUnknownSupplierDuplicateDetection(): void
     {
-        echo "\nTest 9: Duplicate detection even for unknown suppliers (adresse = 0)\n";
+        echo "\nTest 9: Different unknown-supplier files with equal business fields are both imported\n";
 
         [$service, $db, $erp, $parser] = $this->createEnvironment();
         $contentA = '<Invoice>UNKNOWN-SUP-V1</Invoice>';
@@ -612,9 +695,391 @@ class IncomingEInvoiceImportTest
 
         $first = $service->importAttachment($contentA, 'unk1.xml');
         $this->assertSame('imported', $first['status'], 'First unknown-supplier invoice imported as klaerfall');
+        $this->assertSame(true, $first['klaerfall'], 'First unknown supplier is flagged for review');
 
         $second = $service->importAttachment($contentB, 'unk2.xml');
-        $this->assertSame('duplicate', $second['status'], 'Second unknown-supplier invoice with same number/date/amount detected as duplicate');
+        $this->assertSame('imported', $second['status'], 'Different SHA-256 is never discarded for an unknown supplier');
+        $this->assertSame(true, $second['klaerfall'], 'Second unknown supplier is also flagged for review');
+        $this->assertSame(2, count($erp->createdLiabilities), 'Both unknown-supplier invoices get their own liability');
+        $this->assertSame(1, $db->liabilities[$second['liability_id']]['klaerfall'], 'Second liability persists klaerfall=1');
+        $this->assertSame(true, $erp->files[$second['file_id']]['geschuetzt'], 'Second original is archived with GoBD protection');
+    }
+
+    private function testDmsReadBackIntegrityFailure(): void
+    {
+        echo "\nTest 10: DMS read-back detects truncated writes and rolls back the liability\n";
+        [$service, $db, $erp, $parser] = $this->createEnvironment();
+        $db->addresses = [
+            ['id' => 13, 'name' => 'Exact Name GmbH', 'ustid' => '', 'iban' => '', 'email' => '', 'geloescht' => 0],
+        ];
+        $content = '<Invoice>DMS-INTEGRITY</Invoice>';
+        $parser->results[$content] = $this->parsedInvoice([
+            'document' => ['invoice_number' => 'RE-DMS-INTEGRITY'],
+        ]);
+
+        $erp->truncateNextFileCreate = true;
+        $exception = null;
+        try {
+            $service->importAttachment($content, 'truncated.xml');
+        } catch (RuntimeException $e) {
+            $exception = $e;
+        }
+        $this->assertSame(true, $exception instanceof RuntimeException, 'Truncated DMS content throws an exception');
+        $this->assertSame(
+            true,
+            $exception !== null && strpos($exception->getMessage(), 'DMS-Integritaetspruefung fehlgeschlagen') !== false,
+            'Integrity exception clearly identifies the DMS verification failure'
+        );
+        $this->assertSame('storniert', $db->liabilities[1]['status'], 'Corrupted original rolls back its liability');
+        $this->assertSame(1, $db->liabilities[1]['klaerfall'], 'Rolled-back liability remains marked for review');
+        $this->assertSame(1, $db->files[100]['geloescht'] ?? 0, 'Corrupted DMS file is soft-deleted on integrity failure');
+        $this->assertSame(0, count($db->fileKeywords), 'Corrupted DMS file keyword link is removed on integrity failure');
+
+        $erp->returnZeroNextFileCreate = true;
+        $zeroThrew = false;
+        try {
+            $service->importAttachment($content, 'zero.xml');
+        } catch (RuntimeException $e) {
+            $zeroThrew = true;
+        }
+        $this->assertSame(true, $zeroThrew, 'CreateDatei returning zero is treated as an archival failure');
+        $this->assertSame('storniert', $db->liabilities[2]['status'], 'Zero DMS file ID also rolls back the new liability');
+    }
+
+    private function testSha256DuplicateScope(): void
+    {
+        echo "\nTest 11: Unrelated and deleted DMS files do not block SHA-256 imports\n";
+        [$service, $db, $erp, $parser] = $this->createEnvironment();
+        $db->addresses = [
+            ['id' => 13, 'name' => 'Exact Name GmbH', 'ustid' => '', 'iban' => '', 'email' => '', 'geloescht' => 0],
+        ];
+
+        $unrelatedContent = '<Invoice>UNRELATED-DMS</Invoice>';
+        $parser->results[$unrelatedContent] = $this->parsedInvoice([
+            'document' => ['invoice_number' => 'RE-SCOPE-ARTICLE'],
+        ]);
+        $db->files[900] = ['id' => 900, 'geloescht' => 0];
+        $db->fileVersions[900] = [[
+            'id' => 900,
+            'datei' => 900,
+            'version' => 1,
+            'sha256' => hash('sha256', $unrelatedContent),
+        ]];
+        $db->fileKeywords[] = [
+            'file_id' => 900,
+            'subjekt' => 'Bilder',
+            'objekt' => 'Artikel',
+            'parameter' => 5,
+        ];
+        $unrelated = $service->importAttachment($unrelatedContent, 'unrelated.xml');
+        $this->assertSame('imported', $unrelated['status'], 'Equal hash on an article image does not block the invoice');
+        $this->assertStringContains(
+            'INNER JOIN `datei_stichwoerter`',
+            $db->queries[1],
+            'Hash lookup explicitly joins DMS keywords'
+        );
+        $this->assertStringContains('`datei`.`geloescht` = 0', $db->queries[1], 'Hash lookup excludes deleted DMS files');
+
+        $deletedContent = '<Invoice>DELETED-DMS</Invoice>';
+        $parser->results[$deletedContent] = $this->parsedInvoice([
+            'document' => ['invoice_number' => 'RE-SCOPE-DELETED'],
+        ]);
+        $db->files[901] = ['id' => 901, 'geloescht' => 1];
+        $db->fileVersions[901] = [[
+            'id' => 901,
+            'datei' => 901,
+            'version' => 1,
+            'sha256' => hash('sha256', $deletedContent),
+        ]];
+        $db->fileKeywords[] = [
+            'file_id' => 901,
+            'subjekt' => 'Sonstige',
+            'objekt' => 'DocScan',
+            'parameter' => 1,
+        ];
+        $deleted = $service->importAttachment($deletedContent, 'deleted.xml');
+        $this->assertSame('imported', $deleted['status'], 'Equal hash on a deleted DocScan file does not block the invoice');
+        $this->assertSame(2, count($erp->createdLiabilities), 'Both scoped hash-collision invoices are imported');
+    }
+
+    private function testModifiedInvoiceVersionIsKlaerfall(): void
+    {
+        echo "\nTest 12: Modified invoice version is archived and flagged instead of dropped\n";
+        [$service, $db, $erp, $parser] = $this->createEnvironment();
+        $db->addresses = [
+            ['id' => 13, 'name' => 'Exact Name GmbH', 'ustid' => '', 'iban' => '', 'email' => '', 'geloescht' => 0],
+        ];
+        $contentA = '<Invoice>version-a</Invoice>';
+        $contentB = '<Invoice>version-b-corrected</Invoice>';
+        $parsed = $this->parsedInvoice([
+            'document' => ['invoice_number' => 'RE-DUP-MODIFIED'],
+        ]);
+        $parser->results[$contentA] = $parsed;
+        $parser->results[$contentB] = $parsed;
+
+        $first = $service->importAttachment($contentA, 'a.xml');
+        $second = $service->importAttachment($contentB, 'b.xml');
+        $this->assertSame('imported', $second['status'], 'Different SHA-256 with equal invoice number is not a duplicate');
+        $this->assertSame(2, count($erp->createdLiabilities), 'Modified invoice version creates a separate liability');
+        $this->assertSame(true, $second['klaerfall'], 'Modified invoice version is returned as klaerfall');
+        $this->assertSame(1, $db->liabilities[$second['liability_id']]['klaerfall'], 'Modified version persists klaerfall=1');
+        $this->assertStringContains(
+            'Moegliche Dublette / geaenderte Rechnungsversion zu Verbindlichkeit #'
+                . $first['liability_id'] . ' (abweichender SHA-256)',
+            $db->liabilities[$second['liability_id']]['klaergrund'],
+            'Review reason references the existing liability and changed hash'
+        );
+        $this->assertSame(true, $erp->files[$second['file_id']]['geschuetzt'], 'Modified original is archived GoBD-protected');
+        $this->assertSame(0, $db->liabilities[$first['liability_id']]['klaerfall'], 'Original liability remains unchanged');
+    }
+
+    private function testEmlFailureAndExactDuplicateRecovery(): void
+    {
+        echo "\nTest 13: Failed EML archival throws and exact-hash retry completes recovery\n";
+        [$service, $db, $erp, $parser] = $this->createEnvironment();
+        $db->addresses = [
+            ['id' => 13, 'name' => 'Exact Name GmbH', 'ustid' => '', 'iban' => '', 'email' => '', 'geloescht' => 0],
+        ];
+        $content = '<Invoice>EML-RECOVERY</Invoice>';
+        $eml = "From: sender@example.test\r\nMessage-ID: <eml-retry@example.test>\r\n\r\nOriginal";
+        $parser->results[$content] = $this->parsedInvoice([
+            'document' => ['invoice_number' => 'RE-EML-RETRY'],
+        ]);
+        $context = ['save_eml' => true, 'eml_content' => $eml];
+
+        $erp->failNextEmlCreate = true;
+        $threw = false;
+        try {
+            $service->importAttachment($content, 'recovery.xml', $context);
+        } catch (RuntimeException $e) {
+            $threw = true;
+        }
+        $this->assertSame(true, $threw, 'Initial EML failure is not silently swallowed');
+        $this->assertSame(1, count($erp->createdLiabilities), 'Initial attempt creates one liability');
+        $this->assertSame(1, count($erp->files), 'Verified original remains archived after EML failure');
+        $this->assertSame('angelegt', $db->liabilities[1]['status'], 'Original liability stays active for exact-hash recovery');
+
+        $retry = $service->importAttachment($content, 'recovery.xml', $context);
+        $this->assertSame('duplicate', $retry['status'], 'Retry recognizes the exact original as idempotent duplicate');
+        $this->assertSame(1, $retry['verbindlichkeit_id'], 'Retry returns the existing liability ID');
+        $this->assertSame(true, $retry['eml_archived'], 'Retry archives the previously missing EML');
+        $this->assertSame(1, count($erp->createdLiabilities), 'EML recovery creates no second liability');
+        $this->assertSame(2, count($erp->files), 'Recovery adds exactly one EML file');
+        $emlFiles = array_values(array_filter($erp->files, static function (array $file): bool {
+            return substr($file['name'], -4) === '.eml';
+        }));
+        $this->assertSame(1, count($emlFiles), 'Recovered EML exists exactly once');
+        $this->assertSame($eml, $emlFiles[0]['content'], 'Recovered EML bytes are unchanged');
+        $this->assertSame(true, $emlFiles[0]['geschuetzt'], 'Recovered EML is GoBD-protected');
+        $this->assertSame(
+            hash('sha256', $eml),
+            $db->fileVersions[$emlFiles[0]['id']][0]['sha256'],
+            'Recovered EML hash is persisted for idempotence'
+        );
+
+        $third = $service->importAttachment($content, 'recovery.xml', $context);
+        $this->assertSame(false, $third['eml_archived'], 'Already linked EML is not archived again');
+        $this->assertSame(2, count($erp->files), 'Repeated recovery remains fully idempotent');
+    }
+
+    private function testUblCreditNote(): void
+    {
+        echo "\nTest 14: UBL CreditNote posts negative amounts and always requires review\n";
+        [$service, $db, $erp, $parser] = $this->createEnvironment();
+        $db->addresses = [
+            ['id' => 13, 'name' => 'Exact Name GmbH', 'ustid' => '', 'iban' => '', 'email' => '', 'geloescht' => 0],
+        ];
+        $content = '<CreditNote>UBL-119</CreditNote>';
+        $parser->results[$content] = $this->parsedInvoice([
+            'format' => 'ubl_creditnote',
+            'document' => ['invoice_number' => 'GS-UBL-119'],
+            'totals' => ['payable_amount' => 119.00, 'tax_inclusive_amount' => 119.00],
+        ]);
+        $result = $service->importAttachment($content, 'credit-note.xml');
+        $liability = $db->liabilities[$result['liability_id']];
+        $this->assertSame('imported', $result['status'], 'UBL CreditNote is imported');
+        $this->assertFloatEquals(-119.00, $liability['betrag'], 'Positive UBL credit amount becomes -119.00');
+        $this->assertFloatEquals(-100.00, $liability['summenormal'], 'UBL credit tax base is negative');
+        $this->assertSame(1, $liability['klaerfall'], 'UBL CreditNote is always klaerfall=1');
+        $this->assertStringContains('Eingangs-Gutschrift (CreditNote/Typ 381)', $liability['klaergrund'], 'UBL review reason identifies credit note');
+    }
+
+    private function testCiiCreditNote(): void
+    {
+        echo "\nTest 15: CII TypeCode 381 posts negative amounts and always requires review\n";
+        [$service, $db, $erp, $parser] = $this->createEnvironment();
+        $db->addresses = [
+            ['id' => 13, 'name' => 'Exact Name GmbH', 'ustid' => '', 'iban' => '', 'email' => '', 'geloescht' => 0],
+        ];
+        $content = '<CrossIndustryInvoice>CII-238</CrossIndustryInvoice>';
+        $parser->results[$content] = $this->parsedInvoice([
+            'format' => 'cii',
+            'type_code' => '381',
+            'document' => ['invoice_number' => 'GS-CII-238'],
+            'totals' => ['payable_amount' => 238.00, 'tax_inclusive_amount' => 238.00],
+            'tax_breakdown' => [
+                ['category' => 'S', 'rate' => 19.0, 'taxable_amount' => 200.0, 'tax_amount' => 38.0, 'exemption_reason' => ''],
+            ],
+        ]);
+        $result = $service->importAttachment($content, 'cii-credit.xml');
+        $liability = $db->liabilities[$result['liability_id']];
+        $this->assertSame('imported', $result['status'], 'CII TypeCode 381 is imported');
+        $this->assertFloatEquals(-238.00, $liability['betrag'], 'Positive CII credit amount becomes -238.00');
+        $this->assertFloatEquals(-200.00, $liability['summenormal'], 'CII credit tax base is negative');
+        $this->assertSame(1, $liability['klaerfall'], 'CII TypeCode 381 is always klaerfall=1');
+        $this->assertStringContains('Betrag negativ verbucht', $liability['klaergrund'], 'CII review reason explains negative booking');
+    }
+
+    private function testSelfBilledInvoice389StaysPositive(): void
+    {
+        echo "\nTest 15b: Self-billed invoice (UNTDID 389) stays positive and is not negated as credit note\n";
+        [$service, $db, $erp, $parser] = $this->createEnvironment();
+        $db->addresses = [
+            ['id' => 13, 'name' => 'Exact Name GmbH', 'ustid' => '', 'iban' => '', 'email' => '', 'geloescht' => 0],
+        ];
+        $content = '<CrossIndustryInvoice>CII-389</CrossIndustryInvoice>';
+        $parser->results[$content] = $this->parsedInvoice([
+            'format' => 'cii',
+            'type_code' => '389',
+            'document' => ['invoice_number' => 'SB-389-2026', 'type_code' => '389'],
+            'totals' => ['payable_amount' => 119.00, 'tax_inclusive_amount' => 119.00],
+        ]);
+        $result = $service->importAttachment($content, 'self-billed-389.xml');
+        $liability = $db->liabilities[$result['liability_id']];
+        $this->assertSame('imported', $result['status'], 'Self-billed invoice 389 is imported');
+        $this->assertFloatEquals(119.00, $liability['betrag'], 'Self-billed invoice 389 keeps positive amount +119.00');
+        $this->assertFloatEquals(100.00, $liability['summenormal'], 'Self-billed invoice 389 keeps positive tax base +100.00');
+        $this->assertSame(0, $liability['klaerfall'], 'Self-billed invoice 389 is not wrongly marked as credit-note klaerfall');
+    }
+
+    private function testMissingMandatoryFields(): void
+    {
+        echo "\nTest 16: Missing issue date/payable amount stay explicit and require review\n";
+        [$service, $db, $erp, $parser] = $this->createEnvironment();
+        $db->addresses = [
+            ['id' => 13, 'name' => 'Exact Name GmbH', 'ustid' => '', 'iban' => '', 'email' => '', 'geloescht' => 0],
+        ];
+        $content = '<Invoice>MISSING-FIELDS</Invoice>';
+        $parser->results[$content] = $this->parsedInvoice([
+            'document' => ['invoice_number' => 'RE-MISSING', 'issue_date' => ''],
+            'totals' => ['payable_amount' => null, 'tax_inclusive_amount' => 119.00],
+        ]);
+        $result = $service->importAttachment($content, 'missing.xml');
+        $liability = $db->liabilities[$result['liability_id']];
+        $this->assertSame('imported', $result['status'], 'Incomplete invoice is archived for clarification');
+        $this->assertSame('0000-00-00', $erp->createdLiabilities[0]['datum'], 'Missing issue date is not replaced by today at creation');
+        $this->assertSame('0000-00-00', $liability['rechnungsdatum'], 'Missing issue date is persisted as 0000-00-00');
+        $this->assertFloatEquals(0.0, $liability['betrag'], 'Missing payable amount does not fall back to tax-inclusive total');
+        $this->assertSame(1, $liability['klaerfall'], 'Matched supplier does not suppress mandatory-field review');
+        $this->assertStringContains('Pflichtangaben fehlen:', $liability['klaergrund'], 'Review reason identifies mandatory-field problem');
+        $this->assertStringContains('Rechnungsdatum', $liability['klaergrund'], 'Review reason lists missing issue date');
+        $this->assertStringContains('Zahlbetrag', $liability['klaergrund'], 'Review reason lists missing payable amount');
+    }
+
+    private function testExplicitZeroPayableAmount(): void
+    {
+        echo "\nTest 17: Explicit 0.00 payable amount is present and not a clarification case\n";
+        [$service, $db, $erp, $parser] = $this->createEnvironment();
+        $db->addresses = [
+            ['id' => 13, 'name' => 'Exact Name GmbH', 'ustid' => '', 'iban' => '', 'email' => '', 'geloescht' => 0],
+        ];
+        $content = '<Invoice>ZERO-PAYABLE</Invoice>';
+        $parser->results[$content] = $this->parsedInvoice([
+            'document' => ['invoice_number' => 'RE-ZERO'],
+            'totals' => ['payable_amount' => 0.0, 'tax_inclusive_amount' => 0.0],
+        ]);
+        $result = $service->importAttachment($content, 'zero.xml');
+        $liability = $db->liabilities[$result['liability_id']];
+        $this->assertSame('imported', $result['status'], 'Complete zero-value invoice is imported');
+        $this->assertFloatEquals(0.0, $liability['betrag'], 'Explicit zero remains a numeric zero amount');
+        $this->assertSame(false, $result['klaerfall'], 'Explicit zero is not confused with a missing value');
+        $this->assertSame(0, $liability['klaerfall'], 'Complete zero-value invoice persists klaerfall=0');
+        $this->assertSame('', $liability['klaergrund'], 'No missing-field reason is fabricated for explicit zero');
+    }
+
+    private function testUnreadableXml(): void
+    {
+        echo "\nTest 18: Unreadable XML is protected in DocScan and never silently ignored\n";
+        [$service, $db, $erp, $parser] = $this->createEnvironment();
+        $content = '<Invoice><broken>';
+        $result = $service->importAttachment($content, 'corrupt.xml');
+        $this->assertSame('unreadable_xml', $result['status'], 'Malformed XML returns unreadable_xml instead of ignored');
+        $this->assertSame(true, $result['klaerfall'], 'Unreadable XML requires manual review');
+        $this->assertSame(
+            'XML-Anhang konnte nicht als gueltige E-Rechnung geparst werden',
+            $result['error'],
+            'Unreadable XML returns a clear parsing error'
+        );
+        $this->assertSame(true, $result['file_id'] > 0, 'Unreadable XML is archived by default');
+        $this->assertSame(true, $erp->files[$result['file_id']]['geschuetzt'], 'Unreadable XML is GoBD-protected');
+        $this->assertStringContains(
+            'Unlesbare XML-Datei – manuelle Pruefung erforderlich',
+            $erp->files[$result['file_id']]['description'],
+            'DocScan description requests manual review'
+        );
+        $this->assertSame(1, count($db->docscan), 'Unreadable XML creates a DocScan record');
+        $this->assertSame(
+            hash('sha256', $content),
+            $db->fileVersions[$result['file_id']][0]['sha256'],
+            'Unreadable XML hash is persisted'
+        );
+
+        [$serviceNoFallback, $dbNoFallback, $erpNoFallback] = $this->createEnvironment();
+        $noFallback = $serviceNoFallback->importAttachment('bm90LWRlY29kZWQteG1s', 'garbage.xml', [
+            'fallback_docscan' => false,
+        ]);
+        $this->assertSame('unreadable_xml', $noFallback['status'], 'Disabled fallback still never returns ignored for XML');
+        $this->assertSame(true, $noFallback['klaerfall'], 'Disabled fallback still returns klaerfall=true');
+        $this->assertSame(0, count($erpNoFallback->files), 'Disabled fallback does not archive the unreadable XML');
+        $this->assertSame(0, count($dbNoFallback->docscan), 'Disabled fallback creates no DocScan row');
+    }
+
+    private function testCiiVatSchemeSupplierMatching(): void
+    {
+        echo "\nTest 19: CII schemeID=VA supplies the VAT ID used for supplier matching\n";
+        $db = new IncomingEInvoiceImportMockDB();
+        $erp = new IncomingEInvoiceImportMockERP($db);
+        $app = new stdClass();
+        $app->DB = $db;
+        $app->erp = $erp;
+        $service = new IncomingEInvoiceImportService($app);
+        $db->addresses = [
+            ['id' => 77, 'name' => 'Database Supplier', 'ustid' => 'DE 123 456 789', 'iban' => '', 'email' => '', 'geloescht' => 0],
+        ];
+        $xml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice
+    xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+    xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+    xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+  <rsm:ExchangedDocument>
+    <ram:ID>RE-CII-VA</ram:ID>
+    <ram:TypeCode>380</ram:TypeCode>
+    <ram:IssueDateTime><udt:DateTimeString format="102">20261101</udt:DateTimeString></ram:IssueDateTime>
+  </rsm:ExchangedDocument>
+  <rsm:SupplyChainTradeTransaction>
+    <ram:ApplicableHeaderTradeAgreement>
+      <ram:SellerTradeParty>
+        <ram:Name>XML VA Supplier</ram:Name>
+        <ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">DE123456789</ram:ID></ram:SpecifiedTaxRegistration>
+      </ram:SellerTradeParty>
+      <ram:BuyerTradeParty><ram:Name>Customer</ram:Name></ram:BuyerTradeParty>
+    </ram:ApplicableHeaderTradeAgreement>
+    <ram:ApplicableHeaderTradeSettlement>
+      <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
+      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+        <ram:GrandTotalAmount>119.00</ram:GrandTotalAmount>
+        <ram:DuePayableAmount>119.00</ram:DuePayableAmount>
+      </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+    </ram:ApplicableHeaderTradeSettlement>
+  </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>
+XML;
+        $result = $service->importAttachment($xml, 'cii-va.xml');
+        $this->assertSame('imported', $result['status'], 'Valid CII XML with VA tax registration is imported');
+        $this->assertSame(77, $result['adresse_id'], 'VA scheme VAT ID matches the supplier in adresse');
+        $this->assertSame(77, $db->liabilities[$result['liability_id']]['adresse'], 'Matched VA supplier is persisted on liability');
+        $this->assertSame('DE123456789', $db->liabilities[$result['liability_id']]['ustid'], 'VA VAT ID is retained on liability');
     }
 
     /**

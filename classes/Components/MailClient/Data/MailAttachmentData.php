@@ -62,28 +62,32 @@ class MailAttachmentData implements MailAttachmentInterface
             $header = $part->getHeader('content-disposition');
             if ($header !== null) {
                 $split = explode(';', $header->getValue());
-                if ($split[0] === 'attachment') {
+                $disposition = strtolower(trim($split[0]));
+                if ($disposition === 'attachment') {
                     return ('attachment');
-                } else if ($split[0] === 'inline') {
+                } else if ($disposition === 'inline') {
                     return ('inline');
                 }
             } else {    
                 // No disposition given (that is a bad thing)
+                $content_type = strtolower(trim((string)$part->getContentType()));
                 // Check for application/octet-stream
-                $content_type = $part->getContentType();
-                if ($content_type == 'application/octet-stream') {
+                if ($content_type === 'application/octet-stream') {
                     return('application/octet-stream');
-                }                
+                }
                 // Check for application/pdf
-                $content_type = $part->getContentType();
-                if ($content_type == 'application/pdf') {
+                if ($content_type === 'application/pdf') {
                     return('application/pdf');
                 }
+                // Check for application/xml or text/xml (e.g. XRechnung/CII without Content-Disposition)
+                if ($content_type === 'application/xml' || $content_type === 'text/xml') {
+                    return($content_type);
+                }
                 // Check for Content-id
-                $contentIdHeader = $part->getHeader('content-id');                                              
+                $contentIdHeader = $part->getHeader('content-id');
                 if ($contentIdHeader !== null) {
                     return ('inline');
-                }               
+                }
             }
         }
 
@@ -199,9 +203,14 @@ class MailAttachmentData implements MailAttachmentInterface
      */
     public function getContent(): string
     {
-        switch ($this->encoding) {
+        $encoding = strtolower(trim($this->encoding));
+        switch ($encoding) {
             case 'base64':
-                return base64_decode($this->content);
+                $decoded = base64_decode($this->content, false);
+                return $decoded !== false ? $decoded : $this->content;
+
+            case 'quoted-printable':
+                return quoted_printable_decode($this->content);
 
             default:
                 return $this->content;

@@ -94,7 +94,10 @@ class EInvoiceHtmlRenderer
                 $html .= '<div><span>' . $escape($label) . '</span><strong>' . $escape($totals[$key]) . ' ' . $escape($doc['currency'] ?? '') . '</strong></div>';
             }
         }
-        $html .= '<div class="due"><span>Zu zahlen</span><strong>' . $escape($totals['payable_amount'] ?? 0) . ' ' . $escape($doc['currency'] ?? '') . '</strong></div></div></section></div>';
+        $payableDisplay = array_key_exists('payable_amount', $totals) && $totals['payable_amount'] !== null
+            ? $escape($totals['payable_amount']) . ' ' . $escape($doc['currency'] ?? '')
+            : '—';
+        $html .= '<div class="due"><span>Zu zahlen</span><strong>' . $payableDisplay . '</strong></div></div></section></div>';
 
         $html .= '<section class="section"><h2>Steueraufschlüsselung</h2><div class="scroll"><table><thead><tr><th>Kategorie</th><th class="num">Steuersatz</th><th class="num">Bemessungsgrundlage</th><th class="num">Steuerbetrag</th><th>Befreiungsgrund</th></tr></thead><tbody>';
         foreach ((array)($parsedInvoice['tax_breakdown'] ?? []) as $tax) {

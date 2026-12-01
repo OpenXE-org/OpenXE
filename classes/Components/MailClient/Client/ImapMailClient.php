@@ -126,13 +126,78 @@ final class ImapMailClient implements MailClientInterface
         $this->ensureConnection();
         try {
             $message = $this->imap->getMessage($msgNumber);
+            $rawHeader = (string)$this->imap->getRawHeader($msgNumber);
+            $rawBody = (string)$message->getContent();
+            $rawRfc822 = $rawHeader !== ''
+                ? (rtrim($rawHeader, "\r\n") . "\r\n\r\n" . $rawBody)
+                : $rawBody;
         } catch (Exception $e) {
             throw new MessageNotFoundException(
                 sprintf("Message number %s could not be fetched.\n\r%s", $msgNumber,print_r($e,true))
             );
         }
 
-        return $this->parseMessage($message);
+        return $this->parseMessage($message, $rawRfc822);
+    }
+
+    /**
+     * Fetches a full RFC 822 message using IMAP BODY.PEEK[] without setting the \Seen flag.
+     *
+     * @param int $msgNumber
+     *
+     * @throws MessageNotFoundException
+     * @throws ClientConnectionException
+     *
+     * @return MailMessageInterface
+     */
+    public function fetchMessagePeek(int $msgNumber): MailMessageInterface
+    {
+        $this->ensureConnection();
+        try {
+            $data = $this->protocol->fetch(['FLAGS', 'BODY.PEEK[]'], $msgNumber);
+            if (!is_array($data)) {
+                throw new Exception('Unexpected IMAP FETCH response.');
+            }
+            $rawRfc822 = null;
+            foreach ($data as $key => $value) {
+                $upperKey = strtoupper((string)$key);
+                if ($upperKey === 'BODY[]' || $upperKey === 'BODY.PEEK[]' || strpos($upperKey, 'BODY[') === 0) {
+                    $rawRfc822 = (string)$value;
+                    break;
+                }
+            }
+            if ($rawRfc822 === null) {
+                throw new Exception('IMAP BODY.PEEK[] returned no raw message payload.');
+            }
+            $flags = [];
+            if (isset($data['FLAGS']) && is_array($data['FLAGS'])) {
+                foreach ($data['FLAGS'] as $flag) {
+                    $flags[] = (string)$flag;
+                }
+            }
+            $message = new Message(['raw' => $rawRfc822, 'flags' => $flags]);
+        } catch (Exception $e) {
+            throw new MessageNotFoundException(
+                sprintf("Message number %s could not be fetched via BODY.PEEK[].\n\r%s", $msgNumber, $e->getMessage())
+            );
+        }
+
+        return $this->parseMessage($message, $rawRfc822);
+    }
+
+    /**
+     * Parses a complete raw RFC 822 message string into MailMessageData preserving the full .eml payload.
+     *
+     * @param string   $rawRfc822
+     * @param string[] $flags
+     *
+     * @return MailMessageData
+     */
+    public function parseRawRfc822(string $rawRfc822, array $flags = []): MailMessageData
+    {
+        $message = new Message(['raw' => $rawRfc822, 'flags' => $flags]);
+
+        return $this->parseMessage($message, $rawRfc822);
     }
 
     /**
@@ -328,16 +393,24 @@ final class ImapMailClient implements MailClientInterface
     }
 
     /**
-     * @param Message $message
+     * @param Message     $message
+     * @param string|null $rawRfc822
      *
      * @return MailMessageData
      */
-    private function parseMessage(Message $message): MailMessageData
+    private function parseMessage(Message $message, ?string $rawRfc822 = null): MailMessageData
     {
-        /** @var From $from */
-        $from = $message->getHeader('From');
-        $list = $from->getAddressList();
-        $sender = new EmailRecipient($list->current()->getEmail(), $list->current()->getName());
+        try {
+            /** @var From $from */
+            $from = $message->getHeader('From');
+            $list = $from->getAddressList();
+            $currentFrom = $list->current();
+            $sender = $currentFrom !== false
+                ? new EmailRecipient($currentFrom->getEmail(), $currentFrom->getName())
+                : new EmailRecipient('', '');
+        } catch (Exception $e) {
+            $sender = new EmailRecipient('', '');
+        }
         try {
             $recipients = [];
             /** @var To $toHeader */
@@ -358,11 +431,17 @@ final class ImapMailClient implements MailClientInterface
         } catch (Exception $e) {
             $ccs = [];
         }
-        $raw = $message->getContent();
+        $body = $message->getContent();
+        if ($rawRfc822 !== null) {
+            $raw = $rawRfc822;
+        } else {
+            $headerString = rtrim($message->getHeaders()->toString(), "\r\n");
+            $raw = $headerString !== '' ? ($headerString . "\r\n\r\n" . $body) : $body;
+        }
         $content = null;
         $parts = $this->parseMessagePartsRecursive($message);
         if (count($parts) === 0) {
-            $content = $raw;
+            $content = $body;
         }
 
         return new MailMessageData(
@@ -372,7 +451,7 @@ final class ImapMailClient implements MailClientInterface
             $message->getFlags(),
             $this->parseHeaders($message->getHeaders()),
             $content,
-            $this->parseMessagePartsRecursive($message),
+            $parts,
             $raw
         );
     }

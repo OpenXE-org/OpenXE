@@ -25,7 +25,10 @@ class EInvoiceParserTest
         $this->testUblInvoiceAndSkonto();
         $this->testUblCreditNote();
         $this->testCii();
+        $this->testNullableTotalsAndMissingFields();
         $this->testHybridPdf();
+        $this->testHybridPdfWithIndirectLength();
+        $this->testPdfObjectStreamFilespec();
         $this->testSecurityAndInvalidInputs();
         $this->testRendererEscaping();
 
@@ -84,21 +87,7 @@ XML;
 
     private function testCii(): void
     {
-        $xml = <<<'XML'
-<?xml version="1.0"?>
-<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
- xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
- xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
- <rsm:ExchangedDocumentContext><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext>
- <rsm:ExchangedDocument><ram:ID>CII-88</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">20260403</udt:DateTimeString></ram:IssueDateTime></rsm:ExchangedDocument>
- <rsm:SupplyChainTradeTransaction>
-  <ram:IncludedSupplyChainTradeLineItem><ram:AssociatedDocumentLineDocument><ram:LineID>1</ram:LineID></ram:AssociatedDocumentLineDocument><ram:SpecifiedTradeProduct><ram:Name>Leistung</ram:Name></ram:SpecifiedTradeProduct><ram:SpecifiedLineTradeAgreement><ram:NetPriceProductTradePrice><ram:ChargeAmount>20.00</ram:ChargeAmount></ram:NetPriceProductTradePrice></ram:SpecifiedLineTradeAgreement><ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="HUR">2</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery><ram:SpecifiedLineTradeSettlement><ram:ApplicableTradeTax><ram:CategoryCode>S</ram:CategoryCode><ram:RateApplicablePercent>19</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>40</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation></ram:SpecifiedLineTradeSettlement></ram:IncludedSupplyChainTradeLineItem>
-  <ram:ApplicableHeaderTradeAgreement><ram:SellerTradeParty><ram:Name>Lieferant</ram:Name><ram:PostalTradeAddress><ram:PostcodeCode>20095</ram:PostcodeCode><ram:LineOne>Str. 2</ram:LineOne><ram:CityName>Hamburg</ram:CityName><ram:CountryID>DE</ram:CountryID></ram:PostalTradeAddress></ram:SellerTradeParty><ram:BuyerTradeParty><ram:Name>Kunde</ram:Name></ram:BuyerTradeParty></ram:ApplicableHeaderTradeAgreement>
-  <ram:ApplicableHeaderTradeDelivery/>
-  <ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode><ram:ApplicableTradeTax><ram:CalculatedAmount>7.60</ram:CalculatedAmount><ram:TypeCode>VAT</ram:TypeCode><ram:BasisAmount>40</ram:BasisAmount><ram:CategoryCode>S</ram:CategoryCode><ram:RateApplicablePercent>19</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>40</ram:LineTotalAmount><ram:TaxBasisTotalAmount>40</ram:TaxBasisTotalAmount><ram:TaxTotalAmount>7.60</ram:TaxTotalAmount><ram:GrandTotalAmount>47.60</ram:GrandTotalAmount><ram:DuePayableAmount>47.60</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement>
- </rsm:SupplyChainTradeTransaction>
-</rsm:CrossIndustryInvoice>
-XML;
+        $xml = $this->validCiiInvoice();
         $parsed = $this->parser->parseContent($xml, 'factur-x.xml');
         $this->assert(is_array($parsed), 'CII CrossIndustryInvoice wird erkannt');
         if ($parsed === null) {
@@ -110,28 +99,109 @@ XML;
         $this->assertSame(19.0, $parsed['tax_breakdown'][0]['rate'], 'CII Steuersatz');
         $this->assertSame(1, count($parsed['lines']), 'CII Position');
         $this->assertSame(40.0, $parsed['lines'][0]['line_net_amount'], 'CII Positionsnettobetrag');
+        $this->assertSame('DE123456789', $parsed['seller']['vat_id'], 'CII Seller VAT-ID mit schemeID VA');
+        $this->assertSame('123/456/78901', $parsed['seller']['tax_number'], 'CII Seller Steuernummer mit schemeID FC');
+    }
+
+    private function testNullableTotalsAndMissingFields(): void
+    {
+        $zeroXml = '<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>ZERO-1</ID><IssueDate>2026-01-01</IssueDate><DocumentCurrencyCode>EUR</DocumentCurrencyCode><LegalMonetaryTotal><PayableAmount>0.00</PayableAmount></LegalMonetaryTotal></Invoice>';
+        $zero = $this->parser->parseContent($zeroXml);
+        $this->assertSame(0.0, $zero['totals']['payable_amount'] ?? null, 'Expliziter Zahlbetrag 0.00 bleibt 0.0');
+        $this->assert(!in_array('payable_amount', $zero['missing_fields'] ?? [], true), 'Expliziter Zahlbetrag 0.00 gilt nicht als fehlend');
+
+        $incompleteXml = <<<'XML'
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+ xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100">
+ <rsm:ExchangedDocument><ram:ID>INCOMPLETE-1</ram:ID></rsm:ExchangedDocument>
+ <rsm:SupplyChainTradeTransaction><ram:ApplicableHeaderTradeSettlement>
+  <ram:SpecifiedTradeSettlementHeaderMonetarySummation/>
+ </ram:ApplicableHeaderTradeSettlement></rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>
+XML;
+        $incomplete = $this->parser->parseContent($incompleteXml);
+        $this->assertSame(null, $incomplete['totals']['payable_amount'] ?? null, 'Fehlender CII Zahlbetrag bleibt null');
+        $this->assertSame(null, $incomplete['totals']['tax_inclusive_amount'] ?? null, 'Fehlender CII Bruttobetrag bleibt null');
+        $this->assertSame('', $incomplete['document']['issue_date'] ?? null, 'Fehlendes Ausstellungsdatum bleibt leer');
+        $this->assert(in_array('payable_amount', $incomplete['missing_fields'] ?? [], true), 'Fehlender Zahlbetrag wird ausgewiesen');
+        $this->assert(in_array('issue_date', $incomplete['missing_fields'] ?? [], true), 'Fehlendes Ausstellungsdatum wird ausgewiesen');
     }
 
     private function testHybridPdf(): void
     {
-        $xml = '<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>PDF-5</ID><IssueDate>2026-06-01</IssueDate><InvoiceTypeCode>380</InvoiceTypeCode><DocumentCurrencyCode>EUR</DocumentCurrencyCode></Invoice>';
-        $compressed = gzcompress($xml);
-        $pdf = "%PDF-1.7\n"
-            . "1 0 obj\n<< /Type /Catalog /Names << /EmbeddedFiles 2 0 R >> >>\nendobj\n"
-            . "2 0 obj\n<< /Names [(factur-x.xml) 3 0 R] >>\nendobj\n"
-            . "3 0 obj\n<< /Type /Filespec /F (factur-x.xml) /EF << /F 4 0 R >> >>\nendobj\n"
-            . "4 0 obj\n<< /Type /EmbeddedFile /Subtype /text#2Fxml /Filter /FlateDecode /Length " . strlen($compressed) . " >>\nstream\n"
-            . $compressed . "\nendstream\nendobj\n%%EOF";
-        $extracted = $this->parser->extractXmlFromPdf($pdf);
-        $this->assert(is_array($extracted), 'Hybrid-PDF XML-Stream wird extrahiert');
-        $parsed = $this->parser->parseContent($pdf, 'source.pdf');
-        $this->assert(is_array($parsed), 'Hybrid-PDF wird geparst');
-        if ($parsed !== null) {
-            $this->assertSame('zugferd_pdf', $parsed['format'], 'Hybrid-PDF Format');
-            $this->assertSame('PDF-5', $parsed['document']['invoice_number'], 'PDF-Rechnungsnummer');
-            $this->assertSame(hash('sha256', $pdf), $parsed['sha256'], 'PDF-Prüfsumme bezieht sich auf Original');
-            $this->assertSame('factur-x.xml', $parsed['xml_filename'], 'PDF-XML-Dateiname');
+        $xml = $this->validCiiInvoice();
+        foreach ([true, false] as $decoyFirst) {
+            $pdf = $this->hybridPdf($xml, $decoyFirst);
+            $extracted = $this->parser->extractXmlFromPdf($pdf);
+            $label = $decoyFirst ? 'Decoy vor Rechnung' : 'Rechnung vor Decoy';
+            $this->assert(is_array($extracted), "Hybrid-PDF XML-Stream wird extrahiert ({$label})");
+            $this->assertSame('factur-x.xml', $extracted['filename'] ?? '', "Factur-X-Dateiname exakt aufgelöst ({$label})");
+            $parsed = $this->parser->parseContent($pdf, 'source.pdf');
+            $this->assert(is_array($parsed), "Hybrid-PDF mit Factur-X und Decoy wird geparst ({$label})");
+            if ($parsed !== null) {
+                $this->assertSame('zugferd_pdf', $parsed['format'], "Hybrid-PDF Format ({$label})");
+                $this->assertSame('CII-88', $parsed['document']['invoice_number'], "PDF-Rechnungsnummer ({$label})");
+                $this->assertSame(hash('sha256', $pdf), $parsed['sha256'], "PDF-Prüfsumme bezieht sich auf Original ({$label})");
+                $this->assertSame('factur-x.xml', $parsed['xml_filename'], "PDF-XML-Dateiname ({$label})");
+            }
         }
+    }
+
+    private function validCiiInvoice(): string
+    {
+        return <<<'XML'
+<?xml version="1.0"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+ xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+ xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+ <rsm:ExchangedDocumentContext><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext>
+ <rsm:ExchangedDocument><ram:ID>CII-88</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">20260403</udt:DateTimeString></ram:IssueDateTime></rsm:ExchangedDocument>
+ <rsm:SupplyChainTradeTransaction>
+  <ram:IncludedSupplyChainTradeLineItem><ram:AssociatedDocumentLineDocument><ram:LineID>1</ram:LineID></ram:AssociatedDocumentLineDocument><ram:SpecifiedTradeProduct><ram:Name>Leistung</ram:Name></ram:SpecifiedTradeProduct><ram:SpecifiedLineTradeAgreement><ram:NetPriceProductTradePrice><ram:ChargeAmount>20.00</ram:ChargeAmount></ram:NetPriceProductTradePrice></ram:SpecifiedLineTradeAgreement><ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="HUR">2</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery><ram:SpecifiedLineTradeSettlement><ram:ApplicableTradeTax><ram:CategoryCode>S</ram:CategoryCode><ram:RateApplicablePercent>19</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>40</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation></ram:SpecifiedLineTradeSettlement></ram:IncludedSupplyChainTradeLineItem>
+  <ram:ApplicableHeaderTradeAgreement><ram:SellerTradeParty><ram:Name>Lieferant</ram:Name><ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">DE123456789</ram:ID></ram:SpecifiedTaxRegistration><ram:SpecifiedTaxRegistration><ram:ID schemeID="FC">123/456/78901</ram:ID></ram:SpecifiedTaxRegistration><ram:PostalTradeAddress><ram:PostcodeCode>20095</ram:PostcodeCode><ram:LineOne>Str. 2</ram:LineOne><ram:CityName>Hamburg</ram:CityName><ram:CountryID>DE</ram:CountryID></ram:PostalTradeAddress></ram:SellerTradeParty><ram:BuyerTradeParty><ram:Name>Kunde</ram:Name></ram:BuyerTradeParty></ram:ApplicableHeaderTradeAgreement>
+  <ram:ApplicableHeaderTradeDelivery/>
+  <ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode><ram:ApplicableTradeTax><ram:CalculatedAmount>7.60</ram:CalculatedAmount><ram:TypeCode>VAT</ram:TypeCode><ram:BasisAmount>40</ram:BasisAmount><ram:CategoryCode>S</ram:CategoryCode><ram:RateApplicablePercent>19</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>40</ram:LineTotalAmount><ram:TaxBasisTotalAmount>40</ram:TaxBasisTotalAmount><ram:TaxTotalAmount>7.60</ram:TaxTotalAmount><ram:GrandTotalAmount>47.60</ram:GrandTotalAmount><ram:DuePayableAmount>47.60</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement>
+ </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>
+XML;
+    }
+
+    private function hybridPdf(string $invoiceXml, bool $decoyFirst): string
+    {
+        $decoy = gzcompress('<attachment><message>not an invoice</message></attachment>');
+        $invoice = gzcompress($invoiceXml);
+        $objects = [
+            "1 0 obj\n<< /Type /Catalog /Names << /EmbeddedFiles 2 0 R >> >>\nendobj\n",
+            "2 0 obj\n<< /Names [(attachment.xml) 3 0 R (factur-x.xml) 5 0 R] >>\nendobj\n",
+            "3 0 obj\n<< /Type /Filespec /F (attachment.xml) /EF << /F 4 0 R >> >>\nendobj\n",
+            "4 0 obj\n<< /Type /EmbeddedFile /Subtype /text#2Fxml /Filter [/FlateDecode] /Length " . strlen($decoy) . " >>\nstream\n" . $decoy . "\nendstream\nendobj\n",
+            "5 0 obj\n<< /Type /Filespec /F (factur-x.xml) /EF << /F 6 0 R >> >>\nendobj\n",
+            "6 0 obj\n<< /Type /EmbeddedFile /Subtype /text#2Fxml /Filter /FlateDecode /Length " . strlen($invoice) . " >>\nstream\n" . $invoice . "\nendstream\nendobj\n",
+        ];
+        $order = $decoyFirst ? [0, 1, 2, 3, 4, 5] : [0, 1, 4, 5, 2, 3];
+        $pdf = "%PDF-1.7\n";
+        foreach ($order as $index) {
+            $pdf .= $objects[$index];
+        }
+        return $pdf . "%%EOF";
+    }
+
+    private function testPdfObjectStreamFilespec(): void
+    {
+        $xml = $this->validCiiInvoice();
+        $compressedXml = gzcompress($xml);
+        $packedObject = '<< /Type /Filespec /F (factur-x.xml) /EF << /F 4 0 R >> >>';
+        $header = '3 0 ';
+        $objectStream = gzcompress($header . $packedObject);
+        $pdf = "%PDF-1.7\n"
+            . "1 0 obj\n<< /Type /Catalog >>\nendobj\n"
+            . "4 0 obj\n<< /Type /EmbeddedFile /Filter /FlateDecode /Length " . strlen($compressedXml) . " >>\nstream\n"
+            . $compressedXml . "\nendstream\nendobj\n"
+            . "7 0 obj\n<< /Type /ObjStm /N 1 /First " . strlen($header) . " /Filter /FlateDecode /Length " . strlen($objectStream) . " >>\nstream\n"
+            . $objectStream . "\nendstream\nendobj\n%%EOF";
+        $extracted = $this->parser->extractXmlFromPdf($pdf);
+        $this->assertSame('factur-x.xml', $extracted['filename'] ?? '', 'Filespec aus PDF-Objektstream wird mit Objekt-ID aufgelöst');
+        $this->assertSame($xml, $extracted['xml'] ?? '', 'PDF-Objektstream verweist auf richtigen XML-Stream');
     }
 
     private function testSecurityAndInvalidInputs(): void
@@ -158,6 +228,33 @@ XML;
         $this->assertSame(null, $this->parser->parseContent('kein XML'), 'Plaintext wird abgelehnt');
         $this->assertSame(null, $this->parser->parseContent("%PDF-1.4\n%%EOF"), 'PDF ohne eingebettetes XML wird abgelehnt');
         $this->assertSame(null, $this->parser->parseFile('/path/that/does/not/exist'), 'Ungültiger Dateipfad wird abgelehnt');
+    }
+
+    private function testHybridPdfWithIndirectLength(): void
+    {
+        $cii = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+  xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+  xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+  <rsm:ExchangedDocument><ram:ID>FX-INDIRECT-LEN-2026</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">20261120</udt:DateTimeString></ram:IssueDateTime></rsm:ExchangedDocument>
+  <rsm:SupplyChainTradeTransaction>
+    <ram:ApplicableHeaderTradeAgreement><ram:SellerTradeParty><ram:Name>Acrobat PDF GmbH</ram:Name><ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">DE555666777</ram:ID></ram:SpecifiedTaxRegistration></ram:SellerTradeParty></ram:ApplicableHeaderTradeAgreement>
+    <ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:GrandTotalAmount>119.00</ram:GrandTotalAmount><ram:DuePayableAmount>119.00</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement>
+  </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>
+XML;
+        $compressed = gzcompress($cii);
+        $pdf = "%PDF-1.7\n"
+            . "2 0 obj\n<< /Type /Filespec /F (factur-x.xml) /UF (factur-x.xml) /EF << /F 4 0 R >> >>\nendobj\n"
+            . "3 0 obj\n" . strlen($compressed) . "\nendobj\n"
+            . "4 0 obj\n<< /Type /EmbeddedFile /Filter /FlateDecode /Length 3 0 R >>\nstream\n" . $compressed . "\nendstream\nendobj\n%%EOF";
+
+        $extracted = $this->parser->extractXmlFromPdf($pdf);
+        $this->assert($extracted !== null, 'Hybrid-PDF mit indirektem /Length 3 0 R wird extrahiert');
+        $parsed = $this->parser->parseContent($pdf, 'acrobat-factur-x.pdf');
+        $this->assert($parsed !== null, 'Hybrid-PDF mit indirektem /Length 3 0 R wird geparst');
+        $this->assertSame('FX-INDIRECT-LEN-2026', $parsed['document']['invoice_number'] ?? null, 'Indirektes /Length liefert vollständige Rechnungsnummer');
     }
 
     private function testRendererEscaping(): void

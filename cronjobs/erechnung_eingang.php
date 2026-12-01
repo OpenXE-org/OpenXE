@@ -126,20 +126,50 @@ try {
             );
 
             $needsExpunge = false;
+            $restoreUnreadFlags = static function ($client, int $msgNo, array $originalFlags, bool $usedPeek): void {
+                if ($usedPeek) {
+                    return;
+                }
+                $withoutSeen = array_values(array_filter(
+                    $originalFlags,
+                    static fn($flag): bool => strcasecmp((string)$flag, '\\Seen') !== 0 && strcasecmp((string)$flag, 'Seen') !== 0
+                ));
+                $client->setFlags($msgNo, $withoutSeen);
+            };
+
             foreach ($searchResult as $messageNumber) {
+                $msgNo = (int)$messageNumber;
+                $usedPeek = false;
+                $originalFlags = [];
                 try {
-                    $message = $mailClient->fetchMessage((int)$messageNumber);
+                    // Prefer BODY.PEEK[] so fetching never marks unrelated or failed mails as \Seen
+                    if (method_exists($mailClient, 'fetchMessagePeek')) {
+                        $message = $mailClient->fetchMessagePeek($msgNo);
+                        $usedPeek = true;
+                    } else {
+                        $message = $mailClient->fetchMessage($msgNo);
+                    }
+                    $originalFlags = array_values($message->getFlags());
+
                     $relevantAttachments = [];
                     foreach ($message->getAttachments() as $attachment) {
                         $filename = $attachment->getFileName();
                         $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-                        if ($extension === 'xml' || $extension === 'pdf') {
+                        $contentType = strtolower(trim($attachment->getContentType()));
+                        if (
+                            $extension === 'xml'
+                            || $extension === 'pdf'
+                            || $contentType === 'application/xml'
+                            || $contentType === 'text/xml'
+                            || $contentType === 'application/pdf'
+                        ) {
                             $relevantAttachments[] = $attachment;
                         }
                     }
 
                     // Do not touch unrelated emails (e.g. support tickets without PDF/XML attachments)
                     if (empty($relevantAttachments)) {
+                        $restoreUnreadFlags($mailClient, $msgNo, $originalFlags, $usedPeek);
                         continue;
                     }
 
@@ -164,16 +194,35 @@ try {
                                 $filename,
                                 $context
                             );
-                            $logger->debug(
-                                'E-invoice attachment processed: {status}',
-                                [
-                                    'status' => $result['status'],
-                                    'account_id' => $account->getId(),
-                                    'message_number' => (int)$messageNumber,
-                                    'filename' => $filename,
-                                    'sha256' => $result['sha256'],
-                                ]
-                            );
+                            $status = (string)($result['status'] ?? '');
+                            if ($status === 'unreadable_xml') {
+                                if (empty($result['file_id'])) {
+                                    $messageSucceeded = false;
+                                }
+                                $logger->warning(
+                                    'Unreadable XML e-invoice attachment requires manual review',
+                                    [
+                                        'status' => $status,
+                                        'account_id' => $account->getId(),
+                                        'message_number' => $msgNo,
+                                        'filename' => $filename,
+                                        'file_id' => $result['file_id'] ?? 0,
+                                        'sha256' => $result['sha256'] ?? '',
+                                        'error' => $result['error'] ?? '',
+                                    ]
+                                );
+                            } else {
+                                $logger->debug(
+                                    'E-invoice attachment processed: {status}',
+                                    [
+                                        'status' => $status,
+                                        'account_id' => $account->getId(),
+                                        'message_number' => $msgNo,
+                                        'filename' => $filename,
+                                        'sha256' => $result['sha256'] ?? '',
+                                    ]
+                                );
+                            }
                         } catch (Throwable $attachmentError) {
                             $messageSucceeded = false;
                             $logger->error(
@@ -181,7 +230,7 @@ try {
                                 [
                                     'error' => (string)$attachmentError,
                                     'account_id' => $account->getId(),
-                                    'message_number' => (int)$messageNumber,
+                                    'message_number' => $msgNo,
                                     'filename' => $filename,
                                 ]
                             );
@@ -189,18 +238,20 @@ try {
                     }
 
                     if (!$messageSucceeded) {
-                        // Keep the mail unread so a transient error can be retried.
+                        // Keep the mail unread so a transient or archival error can be retried.
+                        $restoreUnreadFlags($mailClient, $msgNo, $originalFlags, $usedPeek);
                         continue;
                     }
 
-                    $mailClient->setFlags((int)$messageNumber, ['\\Seen']);
+                    $finalFlags = array_values(array_unique(array_merge($originalFlags, ['\\Seen'])));
+                    $mailClient->setFlags($msgNo, $finalFlags);
                     $processedCount++;
 
                     if ($targetFolder !== '') {
                         try {
                             // Safe IMAP move: copy first, only mark deleted in INBOX if copy succeeded
-                            $mailClient->copyMessage((int)$messageNumber, $targetFolder);
-                            $mailClient->deleteMessage((int)$messageNumber);
+                            $mailClient->copyMessage($msgNo, $targetFolder);
+                            $mailClient->deleteMessage($msgNo);
                             $needsExpunge = true;
                         } catch (Throwable $moveError) {
                             // Mail remains safely in INBOX (marked as seen) if copy fails
@@ -209,19 +260,24 @@ try {
                                 [
                                     'error' => (string)$moveError,
                                     'account_id' => $account->getId(),
-                                    'message_number' => (int)$messageNumber,
+                                    'message_number' => $msgNo,
                                     'target_folder' => $targetFolder,
                                 ]
                             );
                         }
                     }
                 } catch (Throwable $messageError) {
+                    try {
+                        $restoreUnreadFlags($mailClient, $msgNo, $originalFlags, $usedPeek);
+                    } catch (Throwable $flagRestoreError) {
+                        // Ignore secondary flag-restore failure
+                    }
                     $logger->error(
                         'Failed to process e-invoice email',
                         [
                             'error' => (string)$messageError,
                             'account_id' => $account->getId(),
-                            'message_number' => (int)$messageNumber,
+                            'message_number' => $msgNo,
                         ]
                     );
                 }
