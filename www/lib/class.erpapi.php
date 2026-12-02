@@ -23618,10 +23618,18 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
         $xmlrechnung = $this->app->DB->Select("SELECT xmlrechnung FROM rechnung WHERE id ='".$id."' LIMIT 1");
         if ($xmlrechnung) {
             $xmlrechnungresult = $this->app->erp->GetXMLRechnung($id);
-            if ($xmlrechnungresult['success']) {
+            if (is_array($xmlrechnungresult) && !empty($xmlrechnungresult['success'])) {
                 $tmpfile = $xmlrechnungresult['xml'];
             } else {
-                throw new exception("XML Rechnung fehlgeschlagen!");
+                $belegnr = is_array($xmlrechnungresult) ? trim((string)($xmlrechnungresult['belegnr'] ?? '')) : '';
+                if ($belegnr === '') {
+                    $belegnr = trim((string)$this->app->DB->Select("SELECT belegnr FROM rechnung WHERE id = '".(int)$id."' LIMIT 1"));
+                }
+                $label = $belegnr !== '' ? ('Rechnung '.$belegnr) : ('Rechnung #'.(int)$id);
+                $details = (is_array($xmlrechnungresult) && !empty($xmlrechnungresult['errors']) && is_array($xmlrechnungresult['errors']))
+                    ? implode('; ', $xmlrechnungresult['errors'])
+                    : 'Unbekannter Fehler bei der XML-Erzeugung.';
+                throw new exception('XML-Rechnung fehlgeschlagen ('.$label.'): '.$details);
             }
         } else {
             $this->app->erp->BriefpapierHintergrunddisable = !$this->app->erp->BriefpapierHintergrunddisable;
@@ -39488,7 +39496,7 @@ function Firmendaten($field,$projekt="")
     function getZahlungsweisenUNTDID4461codes() {
         $obj = $this->app->erp->LoadModul('zahlungsweisen');
         if(!empty($obj) && method_exists($obj, 'getUNTDID4461codes')) {
-          return $obj->getUNTDID4461codes($zahlungsweise, $projekt);
+          return $obj->getUNTDID4461codes();
         }
         return array();
     }

@@ -215,17 +215,38 @@ class DocumentDataService
             );
         }
 
-        // Map payment means code according to UNCL4461
-        $zahlungsweise = strtolower(trim($kopf['zahlungsweise'] ?? ''));
-        $paymentMethodService = $this->app->Container->get('PaymentMethodService');
-        $zahlungsweiseData = $paymentMethodService->getFromShortname($kopf['zahlungsweise']);
-        $kopf['zahlungsweise'] = array('name' => $kopf['zahlungsweise']);
-        $kopf['zahlungsweise']['code'] = $zahlungsweiseData['UNTDID4461'];
+        // Map payment means code according to UNCL4461 (graceful fallback if payment method is missing/legacy)
+        $zahlungsweiseName = (string)($kopf['zahlungsweise'] ?? '');
+        $zahlungsweiseData = null;
+        if ($zahlungsweiseName !== '' && isset($this->app->Container) && method_exists($this->app->Container, 'get')) {
+            try {
+                $paymentMethodService = $this->app->Container->get('PaymentMethodService');
+                if ($paymentMethodService && method_exists($paymentMethodService, 'getFromShortname')) {
+                    $zahlungsweiseData = $paymentMethodService->getFromShortname($zahlungsweiseName);
+                }
+            } catch (\Throwable $e) {
+                $zahlungsweiseData = null;
+            }
+        }
+        $paymentCode = (string)($zahlungsweiseData['UNTDID4461'] ?? '');
+        $kopf['zahlungsweise'] = [
+            'name' => $zahlungsweiseName,
+            'code' => $paymentCode,
+        ];
 
-        // Add payment account
-        if ($this->app->erp->getZahlungsweisenUNTDID4461codes()[$zahlungsweiseData['UNTDID4461']]['type'] === PaymentMethodData::PaymentMethodClassCreditTransfer) {
+        // Add payment account for credit transfer payment methods
+        $untdidCodes = (isset($this->app->erp) && method_exists($this->app->erp, 'getZahlungsweisenUNTDID4461codes'))
+            ? $this->app->erp->getZahlungsweisenUNTDID4461codes()
+            : [];
+        if (
+            $paymentCode !== ''
+            && $this->isCreditTransferPaymentCode($paymentCode, $untdidCodes)
+            && !empty($zahlungsweiseData['konto'])
+        ) {
             $payment_account = $this->app->erp->getPaymentAccount($zahlungsweiseData['konto']);
-            $kopf['zahlungsweise']['konto'] = $payment_account;
+            if (!empty($payment_account)) {
+                $kopf['zahlungsweise']['konto'] = $payment_account;
+            }
         }
 
         // Get generated text for payment terms
@@ -240,7 +261,7 @@ class DocumentDataService
 
         // 5. Fetch positions via standardized query across all document types
         $positions = $this->app->DB->SelectArr(
-            "SELECT p.*, a.nummer AS artikelnummer, a.ean, a.herstellernummer, a.hersteller, IFNULL(NULLIF(p.einheit, ''), a.einheit) AS einheit FROM `{$positionsTable}` p LEFT JOIN `artikel` a ON a.id = p.artikel WHERE p.`{$parentField}` = " . (int)$id . " ORDER BY p.sort ASC, p.id ASC"
+            "SELECT p.*, a.nummer AS artikelnummer, a.ean, a.herstellernummer, a.hersteller, a.keineeinzelartikelanzeigen, IFNULL(NULLIF(p.einheit, ''), a.einheit) AS einheit FROM `{$positionsTable}` p LEFT JOIN `artikel` a ON a.id = p.artikel WHERE p.`{$parentField}` = " . (int)$id . " ORDER BY p.sort ASC, p.id ASC"
         ) ?: [];
         if (empty($positions)) {
             $positions = $this->app->DB->SelectArr(
@@ -335,21 +356,81 @@ class DocumentDataService
             // Determine tax category code according to EN 16931 UNCL5305
             $taxCategory = $this->determineTaxCategory($steuersatz, $pos, $kopf, $taxExempt);
 
-            // Calculate unit net price after line discount (BT-146)
+            // Calculate unit net price after line discount (BT-146) and EN 16931 line allowance/charge (BG-27 / BG-28)
+            $rawPriceRounded = round($rawPrice, 4);
             $netPriceUnit = $rawPrice;
-            if ($rabatt > 0) {
-                $rabattused = true;
+            if ($rabatt != 0.0) {
+                if ($rabatt > 0.0) {
+                    $rabattused = true;
+                }
                 $netPriceUnit = $rawPrice * (1.0 - ($rabatt / 100.0));
             }
             // Retain precision for unit price (up to 4 decimals allowed by EN 16931)
             $netPriceUnitRounded = round($netPriceUnit, 4);
 
-            // Check if position already has a stored umsatz_netto_gesamt from DB
-            if (isset($pos['umsatz_netto_gesamt']) && $pos['umsatz_netto_gesamt'] !== '' && $pos['umsatz_netto_gesamt'] !== null && (float)$pos['umsatz_netto_gesamt'] != 0.0) {
+            $hasDbLineNet = isset($pos['umsatz_netto_gesamt'])
+                && $pos['umsatz_netto_gesamt'] !== ''
+                && $pos['umsatz_netto_gesamt'] !== null
+                && (float)$pos['umsatz_netto_gesamt'] != 0.0;
+
+            $rabattAusweisen = false;
+            $rabattProzentAusweisen = false;
+            $rabattIstZuschlag = false;
+            $rabattProzent = 0.0;
+            $rabattBasis = 0.0;
+            $rabattBetrag = 0.0;
+
+            // Determine authoritative line net amount (BT-131):
+            // - Preserve DB umsatz_netto_gesamt when present so XML matches PDF/DB exactly.
+            // - Otherwise compute round(quantity * netPriceUnitRounded, 2) identically to base OpenXE
+            //   (e.g. 1 * 0.75 with 10% discount = 0.68, not 0.67 from pre-rounding the discount amount).
+            if ($hasDbLineNet) {
                 $lineNetAmount = round((float)$pos['umsatz_netto_gesamt'], 2);
             } else {
-                // Line net amount (BT-131): round(quantity * netUnitPrice, 2)
                 $lineNetAmount = round($menge * $netPriceUnitRounded, 2);
+            }
+
+            // Emit line-level AllowanceCharge (BG-27/BG-28) only when quantity > 0 and unit price > 0
+            // so BaseAmount and Amount are strictly positive (EN 16931 / PEPPOL-EN16931-R040/R041/R120).
+            // Derive the allowance/charge amount directly as the difference to rabattBasis so both
+            // DB-stored and calculated lines satisfy R120 without altering lineNetAmount.
+            if ($rabatt != 0.0 && $menge > 0.0 && $rawPrice > 0.0) {
+                $rabattBasis = round($menge * $rawPriceRounded, 2);
+                $rabattProzent = round(abs($rabatt), 2);
+                $rabattIstZuschlag = ($rabatt < 0.0);
+                $diff = $rabattIstZuschlag
+                    ? round($lineNetAmount - $rabattBasis, 2)
+                    : round($rabattBasis - $lineNetAmount, 2);
+                if ($diff > 0.0) {
+                    $rabattBetrag = $diff;
+                    $rabattAusweisen = true;
+                    // Only emit MultiplierFactorNumeric + BaseAmount if Amount matches BaseAmount * Percent / 100
+                    // (PEPPOL-EN16931-R040/R041). When rounding causes a 1-cent difference (e.g. 1 * 0.75 - 10% -> 0.68,
+                    // allowance 0.07 vs 0.08, or unit-price rounding 100 * 1.05 - 10% -> 95.00), omit Percent/BaseAmount
+                    // so both R040/R041 and R120 stay strictly valid.
+                    $expectedFromPercent = round($rabattBasis * ($rabattProzent / 100.0), 2);
+                    $rabattProzentAusweisen = (abs($rabattBetrag - $expectedFromPercent) < 0.005);
+                }
+            }
+
+            // BT-146: When BG-27/BG-28 AllowanceCharge is emitted, PriceAmount MUST be the un-discounted unit price
+            // so PEPPOL-EN16931-R120 holds: LineExtensionAmount == Quantity * PriceAmount - Allowance + Charge.
+            // When no AllowanceCharge is emitted (e.g. preisberechnung=3 rounded 100 * 0.01 - 5% -> 1.00 so diff == 0.00),
+            // ensure PriceAmount reproduces lineNetAmount (prefer netPriceUnitRounded, else rawPriceRounded, else derived unit price).
+            if ($rabattAusweisen) {
+                $xmlPriceAmount = $rawPriceRounded;
+            } else {
+                $xmlPriceAmount = $netPriceUnitRounded;
+                if ($menge > 0.0 && abs(round($menge * $xmlPriceAmount, 2) - $lineNetAmount) >= 0.005) {
+                    if (abs(round($menge * $rawPriceRounded, 2) - $lineNetAmount) < 0.005) {
+                        $xmlPriceAmount = $rawPriceRounded;
+                    } else {
+                        $derivedUnitPrice = round($lineNetAmount / $menge, 4);
+                        if ($derivedUnitPrice >= 0.0 && abs(round($menge * $derivedUnitPrice, 2) - $lineNetAmount) < 0.005) {
+                            $xmlPriceAmount = $derivedUnitPrice;
+                        }
+                    }
+                }
             }
 
             // Line gross amount (informative)
@@ -362,6 +443,13 @@ class DocumentDataService
             $pos['erloes'] = $erloes ?: ($pos['erloese'] ?? '');
             $pos['unit_code'] = $this->determineUnitCode((string)($pos['einheit'] ?? ''));
             $pos['umsatz_netto_einzeln'] = $netPriceUnitRounded;
+            $pos['xml_price_amount'] = $xmlPriceAmount;
+            $pos['rabatt_ausweisen'] = $rabattAusweisen;
+            $pos['rabatt_prozent_ausweisen'] = $rabattProzentAusweisen;
+            $pos['rabatt_ist_zuschlag'] = $rabattIstZuschlag;
+            $pos['rabatt_prozent'] = $rabattProzent;
+            $pos['rabatt_basis'] = $rabattBasis;
+            $pos['rabatt_betrag'] = $rabattBetrag;
             $pos['umsatz_netto_gesamt'] = $lineNetAmount;
             $pos['umsatz_brutto_gesamt'] = $lineGrossAmount;
             $pos['steuerbetrag'] = $lineTaxAmount;
@@ -522,57 +610,84 @@ class DocumentDataService
             case 'day':
             case 'days':
                 return 'DAY';
+            case 'woche':
+            case 'wochen':
+            case 'week':
+            case 'weeks':
+            case 'wee':
+                return 'WEE';
             case 'monat':
             case 'monate':
             case 'month':
+            case 'months':
+            case 'mon':
                 return 'MON';
             case 'jahr':
             case 'jahre':
+            case 'year':
+            case 'years':
+            case 'ann':
                 return 'ANN';
             case 'kg':
             case 'kilogramm':
             case 'kilo':
+            case 'kgm':
                 return 'KGM';
             case 'g':
             case 'gramm':
+            case 'grm':
                 return 'GRM';
             case 't':
             case 'tonne':
             case 'tonnen':
+            case 'tne':
                 return 'TNE';
             case 'm':
             case 'meter':
             case 'lfm':
+            case 'mtr':
                 return 'MTR';
             case 'mm':
             case 'millimeter':
+            case 'mmt':
                 return 'MMT';
             case 'cm':
             case 'zentimeter':
             case 'centimeter':
+            case 'cmt':
                 return 'CMT';
             case 'km':
             case 'kilometer':
+            case 'kmt':
                 return 'KMT';
             case 'qm':
             case 'm2':
             case 'quadratmeter':
+            case 'mtk':
                 return 'MTK';
             case 'cbm':
             case 'm3':
             case 'kubikmeter':
+            case 'mtq':
                 return 'MTQ';
             case 'l':
             case 'liter':
+            case 'ltr':
                 return 'LTR';
             case 'ml':
             case 'milliliter':
+            case 'mlt':
                 return 'MLT';
             case 'pauschal':
             case 'pauschale':
             case 'psch':
+            case 'psch.':
+            case 'pau':
             case 'job':
+            case 'xpp':
                 return 'XPP';
+            case 'ls':
+                return 'LS';
             case 'set':
             case 'satz':
                 return 'SET';
@@ -580,17 +695,35 @@ class DocumentDataService
             case 'pack':
             case 'packung':
             case 'pkg':
+            case 'xpk':
                 return 'XPK';
             case 'flasche':
             case 'flaschen':
+            case 'bo':
                 return 'BO';
+            case 'xbo':
+                return 'XBO';
             case 'karton':
             case 'kiste':
             case 'box':
+            case 'bx':
                 return 'BX';
+            case 'xbx':
+                return 'XBX';
             case 'palette':
             case 'pal':
+            case 'px':
                 return 'PX';
+            case 'xpx':
+                return 'XPX';
+            case 'h87':
+                return 'H87';
+            case 'e48':
+                return 'E48';
+            case 'ea':
+                return 'EA';
+            case 'nar':
+                return 'NAR';
             case 'stk':
             case 'stck':
             case 'stück':
@@ -606,6 +739,235 @@ class DocumentDataService
     }
 
     /**
+     * Prepare calculated document data specifically for electronic invoice XML output (EN 16931 / XRechnung).
+     *
+     * - Filters out zero-amount positions hidden on the PDF (`ausblenden_im_pdf` and BOM sub-items
+     *   under articles with `keineeinzelartikelanzeigen`, recursively), while preserving hidden positions
+     *   that carry a non-zero net amount (BR-CO-10, BR-S-08) and keeping at least one line (BR-16).
+     * - Prunes orphaned zero-amount tax breakdown groups that no longer match any visible line (BR-S-08).
+     * - Trims whitespace-only strings including non-breaking spaces (U+00A0 from `&nbsp;`) on optional
+     *   text fields so no empty XML elements are emitted (PEPPOL-EN16931-R008).
+     *
+     * @param array $belegData
+     * @return array
+     */
+    public function prepareElectronicInvoiceData(array $belegData): array
+    {
+        // 1. Filter excluded/optional and hidden zero-amount positions (matching totals & PDF visibility)
+        if (!empty($belegData['positionen']) && is_array($belegData['positionen'])) {
+            $positions = $belegData['positionen'];
+            $visiblePositions = [];
+            $hiddenArticleIds = [];
+            $hideSubItemsMap = [];
+
+            // Pre-populate hideSubItemsMap from already-loaded position columns
+            $missingParentIds = [];
+            foreach ($positions as $pos) {
+                $artikelId = (int)($pos['artikel'] ?? 0);
+                if ($artikelId > 0 && array_key_exists('keineeinzelartikelanzeigen', $pos)) {
+                    $hideSubItemsMap[$artikelId] = !empty($pos['keineeinzelartikelanzeigen']);
+                }
+            }
+            foreach ($positions as $pos) {
+                $parentArtikel = (int)($pos['explodiert_parent_artikel'] ?? 0);
+                if ($parentArtikel > 0 && !array_key_exists($parentArtikel, $hideSubItemsMap)) {
+                    $missingParentIds[$parentArtikel] = $parentArtikel;
+                }
+            }
+
+            // Batch-load any missing parent article flags in one query to avoid N+1 queries
+            if (!empty($missingParentIds) && isset($this->app->DB)) {
+                if (method_exists($this->app->DB, 'SelectArr')) {
+                    $idList = implode(',', $missingParentIds);
+                    $rows = $this->app->DB->SelectArr(
+                        "SELECT id, keineeinzelartikelanzeigen FROM artikel WHERE id IN ({$idList})"
+                    ) ?: [];
+                    foreach ($rows as $row) {
+                        $hideSubItemsMap[(int)$row['id']] = !empty($row['keineeinzelartikelanzeigen']);
+                    }
+                } elseif (method_exists($this->app->DB, 'Select')) {
+                    foreach ($missingParentIds as $pid) {
+                        $hideSubItemsMap[$pid] = (bool)$this->app->DB->Select(
+                            "SELECT keineeinzelartikelanzeigen FROM artikel WHERE id = {$pid} LIMIT 1"
+                        );
+                    }
+                }
+                foreach ($missingParentIds as $pid) {
+                    if (!array_key_exists($pid, $hideSubItemsMap)) {
+                        $hideSubItemsMap[$pid] = false;
+                    }
+                }
+            }
+
+            $nonExcludedPositions = [];
+            foreach ($positions as $pos) {
+                // Positions excluded from document totals in calculateDocument() must NEVER appear as InvoiceLines (BR-CO-10),
+                // even if no other positions remain (BR-16 will then reject the empty invoice during validation).
+                if (!empty($pos['optional']) || !empty($pos['nicht_einrechnen'])) {
+                    continue;
+                }
+                $nonExcludedPositions[] = $pos;
+
+                $hide = false;
+                $parentArtikel = (int)($pos['explodiert_parent_artikel'] ?? 0);
+                if ($parentArtikel > 0) {
+                    $hide = !empty($hideSubItemsMap[$parentArtikel]) || in_array($parentArtikel, $hiddenArticleIds, true);
+                    if ($hide) {
+                        $artikelId = (int)($pos['artikel'] ?? 0);
+                        if ($artikelId > 0) {
+                            $hiddenArticleIds[] = $artikelId;
+                        }
+                    }
+                }
+
+                if (!empty($pos['ausblenden_im_pdf'])) {
+                    $hide = true;
+                }
+
+                $lineNet = round((float)($pos['umsatz_netto_gesamt'] ?? 0.0), 2);
+                if (!$hide || $lineNet != 0.0) {
+                    $visiblePositions[] = $pos;
+                }
+            }
+
+            // Always drop optional/nicht_einrechnen lines; fall back to non-excluded lines only if all were hidden 0-EUR sub-items
+            $belegData['positionen'] = !empty($visiblePositions)
+                ? array_values($visiblePositions)
+                : array_values($nonExcludedPositions);
+        }
+
+        // 2. Prune orphaned 0.00 tax groups that no longer match any visible position (BR-S-08)
+        if (!empty($belegData['steuern']) && is_array($belegData['steuern']) && !empty($belegData['positionen'])) {
+            $activeTaxKeys = [];
+            foreach ($belegData['positionen'] as $pos) {
+                $cat = (string)($pos['steuer_kategorie'] ?? 'S');
+                $rate = (float)($pos['steuersatz'] ?? 0.0);
+                $activeTaxKeys[sprintf('%s_%.2f', $cat, $rate)] = true;
+            }
+
+            $filteredTaxes = [];
+            foreach ($belegData['steuern'] as $taxGroup) {
+                $cat = (string)($taxGroup['kategorie'] ?? 'S');
+                $rate = (float)($taxGroup['prozent'] ?? 0.0);
+                $key = sprintf('%s_%.2f', $cat, $rate);
+                $net = round((float)($taxGroup['umsatz_netto'] ?? 0.0), 2);
+                $tax = round((float)($taxGroup['steuer_betrag'] ?? 0.0), 2);
+                if (isset($activeTaxKeys[$key]) || $net != 0.0 || $tax != 0.0) {
+                    $filteredTaxes[] = $taxGroup;
+                }
+            }
+
+            if (!empty($filteredTaxes)) {
+                $belegData['steuern'] = array_values($filteredTaxes);
+            }
+        }
+
+        // 3. Trim whitespace-only text fields including U+00A0 (&nbsp;) to prevent empty XML nodes (PEPPOL-EN16931-R008)
+        if (!empty($belegData['positionen']) && is_array($belegData['positionen'])) {
+            foreach ($belegData['positionen'] as $key => $pos) {
+                foreach (['beschreibung', 'bezeichnung', 'nummer', 'ean'] as $field) {
+                    if (isset($pos[$field])) {
+                        $belegData['positionen'][$key][$field] = $this->trimUnicodeWhitespace((string)$pos[$field]);
+                    }
+                }
+            }
+        }
+
+        if (!empty($belegData['kopf']) && is_array($belegData['kopf'])) {
+            foreach ([
+                'name', 'strasse', 'ort', 'plz', 'land',
+                'kopftext', 'freitext', 'ansprechpartner',
+                'kundennummer', 'leitwegid', 'gln', 'email', 'ustid',
+                'ihrebestellnummer', 'internet_bestellnummer',
+            ] as $field) {
+                if (isset($belegData['kopf'][$field])) {
+                    $belegData['kopf'][$field] = $this->trimUnicodeWhitespace((string)$belegData['kopf'][$field]);
+                }
+            }
+            if (isset($belegData['kopf']['zahlungsweise']) && is_array($belegData['kopf']['zahlungsweise'])) {
+                foreach (['code', 'text'] as $zField) {
+                    if (isset($belegData['kopf']['zahlungsweise'][$zField])) {
+                        $belegData['kopf']['zahlungsweise'][$zField] = $this->trimUnicodeWhitespace((string)$belegData['kopf']['zahlungsweise'][$zField]);
+                    }
+                }
+                if (isset($belegData['kopf']['zahlungsweise']['konto']) && is_array($belegData['kopf']['zahlungsweise']['konto'])) {
+                    foreach (['id', 'name', 'institut'] as $kField) {
+                        if (isset($belegData['kopf']['zahlungsweise']['konto'][$kField])) {
+                            $belegData['kopf']['zahlungsweise']['konto'][$kField] = $this->trimUnicodeWhitespace((string)$belegData['kopf']['zahlungsweise']['konto'][$kField]);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!empty($belegData['rechnungssteller']) && is_array($belegData['rechnungssteller'])) {
+            foreach ([
+                'name', 'strasse', 'ort', 'plz', 'land',
+                'emailadresseempfang', 'telefon', 'steuernummer', 'ustid',
+                'handelsregister', 'amtsgericht', 'kontaktperson', 'gln', 'leitwegid',
+            ] as $field) {
+                if (isset($belegData['rechnungssteller'][$field])) {
+                    $belegData['rechnungssteller'][$field] = $this->trimUnicodeWhitespace((string)$belegData['rechnungssteller'][$field]);
+                }
+            }
+        }
+
+        if (!empty($belegData['adresse']) && is_array($belegData['adresse'])) {
+            foreach (['kundennummer', 'leitwegid', 'gln', 'email', 'ustid', 'lieferantennummerbeikunde'] as $field) {
+                if (isset($belegData['adresse'][$field])) {
+                    $belegData['adresse'][$field] = $this->trimUnicodeWhitespace((string)$belegData['adresse'][$field]);
+                }
+            }
+        }
+
+        return $belegData;
+    }
+
+    /**
+     * Determine whether an UNTDID 4461 payment means code represents a credit transfer requiring a payment account (BR-61).
+     *
+     * Uses the central zahlungsweisen code registry when available, falling back to the standard EN 16931
+     * credit transfer codes (30, 42, 58) when the module is not loaded.
+     *
+     * @param string $paymentCode
+     * @param array|null $untdidCodes Optional pre-fetched UNTDID4461 map
+     * @return bool
+     */
+    protected function isCreditTransferPaymentCode(string $paymentCode, ?array $untdidCodes = null): bool
+    {
+        if ($paymentCode === '') {
+            return false;
+        }
+        if ($untdidCodes === null) {
+            $untdidCodes = (isset($this->app->erp) && method_exists($this->app->erp, 'getZahlungsweisenUNTDID4461codes'))
+                ? $this->app->erp->getZahlungsweisenUNTDID4461codes()
+                : [];
+        }
+        if (!empty($untdidCodes)) {
+            if (isset($untdidCodes[$paymentCode]['type'])) {
+                return $untdidCodes[$paymentCode]['type'] === PaymentMethodData::PaymentMethodClassCreditTransfer;
+            }
+            if (ctype_digit($paymentCode) && isset($untdidCodes[(int)$paymentCode]['type'])) {
+                return $untdidCodes[(int)$paymentCode]['type'] === PaymentMethodData::PaymentMethodClassCreditTransfer;
+            }
+            return false;
+        }
+        return in_array($paymentCode, ['30', '42', '58'], true);
+    }
+
+    /**
+     * Trim ASCII whitespace as well as Unicode non-breaking spaces (U+00A0).
+     *
+     * @param string $value
+     * @return string
+     */
+    protected function trimUnicodeWhitespace(string $value): string
+    {
+        $trimmed = preg_replace('/^[\s\x{00A0}]+|[\s\x{00A0}]+$/u', '', $value);
+        return ($trimmed === null) ? trim($value) : $trimmed;
+    }
+
+    /**
      * Validate that mandatory fields for electronic invoicing (EN 16931 / XRechnung) are present.
      *
      * @param array $belegData
@@ -617,29 +979,77 @@ class DocumentDataService
         $kopf = $belegData['kopf'] ?? [];
         $rechnungssteller = $belegData['rechnungssteller'] ?? [];
 
-        if (empty($rechnungssteller['name'])) {
+        if ($this->trimUnicodeWhitespace((string)($rechnungssteller['name'] ?? '')) === '') {
             $errors[] = 'Name des Rechnungsstellers fehlt.';
         }
-        if (empty($rechnungssteller['land'])) {
+        if ($this->trimUnicodeWhitespace((string)($rechnungssteller['land'] ?? '')) === '') {
             $errors[] = 'Land des Rechnungsstellers fehlt.';
         }
-        if (empty($rechnungssteller['emailadresseempfang'])) {
+        if ($this->trimUnicodeWhitespace((string)($rechnungssteller['emailadresseempfang'] ?? '')) === '') {
             $errors[] = 'Zentrale E-Mail des Rechnungsstellers fehlt (PEPPOL-EN16931-R020).';
         }
-        if (empty($kopf['name'])) {
+        if ($this->trimUnicodeWhitespace((string)($kopf['name'] ?? '')) === '') {
             $errors[] = 'Name des Rechnungsempfaengers fehlt.';
         }
-        if (empty($kopf['strasse'])) {
+        if ($this->trimUnicodeWhitespace((string)($kopf['strasse'] ?? '')) === '') {
             $errors[] = 'Strasse des Rechnungsempfaengers fehlt.';
         }
-        if (empty($kopf['ort'])) {
+        if ($this->trimUnicodeWhitespace((string)($kopf['ort'] ?? '')) === '') {
             $errors[] = 'Ort des Rechnungsempfaengers fehlt.';
         }
-        if (empty($kopf['plz'])) {
+        if ($this->trimUnicodeWhitespace((string)($kopf['plz'] ?? '')) === '') {
             $errors[] = 'PLZ des Rechnungsempfaengers fehlt.';
         }
-        if (empty($kopf['land'])) {
+        if ($this->trimUnicodeWhitespace((string)($kopf['land'] ?? '')) === '') {
             $errors[] = 'Land des Rechnungsempfaengers fehlt.';
+        }
+
+        // EN 16931 BR-16: An invoice must contain at least one invoice line
+        if (array_key_exists('positionen', $belegData) && (!is_array($belegData['positionen']) || empty($belegData['positionen']))) {
+            $errors[] = 'Rechnung enthaelt keine abrechenbaren Positionen (BR-16).';
+        } elseif (!empty($belegData['positionen']) && is_array($belegData['positionen'])) {
+            // PEPPOL-EN16931-R120: Verify every XML line satisfies
+            // LineExtensionAmount == round(InvoicedQuantity * PriceAmount, 2) - Allowance + Charge
+            foreach (array_values($belegData['positionen']) as $idx => $pos) {
+                if (!is_array($pos) || !array_key_exists('umsatz_netto_gesamt', $pos)) {
+                    continue;
+                }
+                $qty = (float)($pos['menge'] ?? 0.0);
+                $price = isset($pos['xml_price_amount'])
+                    ? (float)$pos['xml_price_amount']
+                    : (float)($pos['umsatz_netto_einzeln'] ?? ($pos['preis'] ?? 0.0));
+                $lineNet = round((float)$pos['umsatz_netto_gesamt'], 2);
+                $expected = round($qty * $price, 2);
+                if (!empty($pos['rabatt_ausweisen'])) {
+                    $acAmount = round((float)($pos['rabatt_betrag'] ?? 0.0), 2);
+                    $expected = !empty($pos['rabatt_ist_zuschlag'])
+                        ? round($expected + $acAmount, 2)
+                        : round($expected - $acAmount, 2);
+                }
+                if (abs($expected - $lineNet) >= 0.005) {
+                    $posLabel = $this->trimUnicodeWhitespace((string)($pos['bezeichnung'] ?? ''));
+                    $errors[] = sprintf(
+                        'Position %d%s: Zeilennetto (%.2f) stimmt nicht mit Menge x Einzelpreis%s (%.2f) ueberein (PEPPOL-EN16931-R120).',
+                        $idx + 1,
+                        $posLabel !== '' ? (' (' . $posLabel . ')') : '',
+                        $lineNet,
+                        !empty($pos['rabatt_ausweisen']) ? ' +/- Rabatt/Zuschlag' : '',
+                        $expected
+                    );
+                }
+            }
+        }
+
+        // Payment means validation (EN 16931 BR-49 / BR-61)
+        $zahlungsweise = is_array($kopf['zahlungsweise'] ?? null) ? $kopf['zahlungsweise'] : [];
+        $paymentCode = $this->trimUnicodeWhitespace((string)($zahlungsweise['code'] ?? ''));
+        if ($paymentCode === '') {
+            $errors[] = 'Zahlungsart-Code (UNTDID4461 / BT-81) der Zahlungsweise fehlt (BR-49).';
+        } elseif ($this->isCreditTransferPaymentCode($paymentCode)) {
+            $accountId = $this->trimUnicodeWhitespace((string)($zahlungsweise['konto']['id'] ?? ''));
+            if ($accountId === '') {
+                $errors[] = 'Zahlungskonto / IBAN (BT-84) fuer Ueberweisungs-Zahlungsweise fehlt (BR-61).';
+            }
         }
 
         return $errors;
