@@ -45,6 +45,7 @@ class DocumentDataServiceTest
         $this->testHiddenPositionsAndOrphanedTaxGroups();
         $this->testWhitespaceTrimmingBuyerContactAndUnitCodes();
         $this->testRobustnessUnknownPaymentMethodOptionalPositionsAndNbspMandatory();
+        $this->testPr331RoundingAndExcludedOnlyPositions();
 
         echo "----------------------------------------------------\n";
         echo "Tests completed: {$this->passed} passed, {$this->failed} failed.\n";
@@ -1093,6 +1094,182 @@ class DocumentDataServiceTest
         ];
         $nbspErrors = $this->service->validateElectronicInvoiceData($nbspData);
         $this->assertEquals(3, count($nbspErrors), 'P2-2: Rejects NBSP-only mandatory fields (name, strasse, emailadresseempfang)');
+    }
+
+    /**
+     * Test 20: PR #331 Review Regressions (unit-price rounding with DB net, missing DB net 0.75 - 10%, excluded-only lines)
+     */
+    private function testPr331RoundingAndExcludedOnlyPositions()
+    {
+        echo "\nTest 20: PR #331 Rounding & Excluded-Only Regressions\n";
+
+        // 1) Stored DB line net with unit-price rounding (preisberechnung = 3):
+        //    100 x 0.01 EUR with 5% discount -> DB stores 1.00 EUR line net.
+        //    XML must NOT emit PriceAmount=0.0095 without AllowanceCharge (100 * 0.0095 = 0.95 != 1.00).
+        $kopf = [
+            'belegnr' => '400020',
+            'datum' => '2026-12-01',
+            'waehrung' => 'EUR',
+            'ust_befreit' => 0,
+            'name' => 'Kunde GmbH',
+            'strasse' => 'Teststr. 1',
+            'plz' => '10115',
+            'ort' => 'Berlin',
+            'land' => 'DE',
+            'zahlungsweise' => ['name' => 'bar', 'code' => '10'],
+        ];
+        $positionsCase1 = [
+            [
+                'id' => 1,
+                'menge' => 100,
+                'preis' => 0.01,
+                'rabatt' => 5,
+                'steuersatz' => 19.0,
+                'umsatz_netto_gesamt' => 1.00,
+                'bezeichnung' => 'Kleinteil (preisberechnung=3)',
+                'einheit' => 'Stk',
+            ],
+        ];
+        $calc1 = $this->service->calculateDocument('rechnung', $kopf, $positionsCase1);
+        $pos1 = $calc1['positionen'][0];
+        $this->assertEquals(1.00, $pos1['umsatz_netto_gesamt'], 'Case 1: Stored DB line net 1.00 is preserved');
+        $this->assertEquals(false, $pos1['rabatt_ausweisen'], 'Case 1: No AllowanceCharge emitted when diff == 0.00');
+        $this->assertEquals(0.01, $pos1['xml_price_amount'], 'Case 1: XML PriceAmount matches effective unit price 0.01 (not 0.0095)');
+
+        $seller = [
+            'name' => 'Seller GmbH',
+            'strasse' => 'Str 1',
+            'plz' => '80331',
+            'ort' => 'Muenchen',
+            'land' => 'DE',
+            'ustid' => 'DE123456789',
+            'steuernummer' => '143/123/45678',
+            'emailadresseempfang' => 're@seller.de',
+        ];
+        $beleg1 = [
+            'kopf' => $kopf,
+            'rechnungssteller' => $seller,
+            'adresse' => ['kundennummer' => 'K1'],
+            'positionen' => $calc1['positionen'],
+            'steuern' => $calc1['steuern'],
+            'summen' => $calc1['summen'],
+        ];
+        $beleg1 = $this->service->prepareElectronicInvoiceData($beleg1);
+        $rendered1 = $this->renderXRechnungXml($beleg1);
+        $this->assert($rendered1['valid'], 'Case 1 XML: Rendered XRechnung is well-formed XML');
+        $xpath1 = new DOMXPath($rendered1['dom']);
+        $xpath1->registerNamespace('cac', 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2');
+        $xpath1->registerNamespace('cbc', 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2');
+        $xmlQty1 = (float)$xpath1->evaluate('string(//cac:InvoiceLine[1]/cbc:InvoicedQuantity)');
+        $xmlPrice1 = (float)$xpath1->evaluate('string(//cac:InvoiceLine[1]/cac:Price/cbc:PriceAmount)');
+        $xmlLineNet1 = (float)$xpath1->evaluate('string(//cac:InvoiceLine[1]/cbc:LineExtensionAmount)');
+        $xmlAcCount1 = (int)$xpath1->evaluate('count(//cac:InvoiceLine[1]/cac:AllowanceCharge)');
+        $this->assertEquals(0, $xmlAcCount1, 'Case 1 XML: No line AllowanceCharge emitted');
+        $this->assertEquals($xmlLineNet1, round($xmlQty1 * $xmlPrice1, 2), 'Case 1 XML: InvoicedQuantity * PriceAmount equals LineExtensionAmount (PEPPOL-EN16931-R120)');
+
+        // 2) Missing stored DB line net (1 x 0.75 EUR, 10% discount) -> must stay 0.68 EUR (not 0.67 EUR),
+        //    both for rechnung and bestellung, with allowance 0.07 and omitted MultiplierFactorNumeric/BaseAmount.
+        $positionsCase2 = [
+            [
+                'id' => 2,
+                'menge' => 1,
+                'preis' => 0.75,
+                'rabatt' => 10,
+                'steuersatz' => 19.0,
+                'bezeichnung' => 'Artikel 0,75 EUR -10%',
+                'einheit' => 'Stk',
+            ],
+        ];
+        $calc2 = $this->service->calculateDocument('rechnung', $kopf, $positionsCase2);
+        $pos2 = $calc2['positionen'][0];
+        $this->assertEquals(0.68, $pos2['umsatz_netto_gesamt'], 'Case 2 (rechnung): 1 x 0.75 - 10% without DB net yields 0.68 (matches base fba45a5fb)');
+        $this->assertEquals(0.75, $pos2['xml_price_amount'], 'Case 2: XML PriceAmount is undiscounted 0.75');
+        $this->assertEquals(true, $pos2['rabatt_ausweisen'], 'Case 2: AllowanceCharge is emitted');
+        $this->assertEquals(0.07, $pos2['rabatt_betrag'], 'Case 2: Allowance amount derived as 0.75 - 0.68 = 0.07');
+        $this->assertEquals(false, $pos2['rabatt_prozent_ausweisen'], 'Case 2: Percentage omitted because round(0.75 * 10%, 2) = 0.08 != 0.07 (R040)');
+
+        $calc2Order = $this->service->calculateDocument('bestellung', $kopf, $positionsCase2);
+        $this->assertEquals(0.68, $calc2Order['positionen'][0]['umsatz_netto_gesamt'], 'Case 2 (bestellung): 1 x 0.75 - 10% yields 0.68');
+
+        $beleg2 = [
+            'kopf' => $kopf,
+            'rechnungssteller' => $seller,
+            'adresse' => ['kundennummer' => 'K1'],
+            'positionen' => $calc2['positionen'],
+            'steuern' => $calc2['steuern'],
+            'summen' => $calc2['summen'],
+        ];
+        $beleg2 = $this->service->prepareElectronicInvoiceData($beleg2);
+        $rendered2 = $this->renderXRechnungXml($beleg2);
+        $this->assert($rendered2['valid'], 'Case 2 XML: Rendered XRechnung is well-formed XML');
+        $xpath2 = new DOMXPath($rendered2['dom']);
+        $xpath2->registerNamespace('cac', 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2');
+        $xpath2->registerNamespace('cbc', 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2');
+        $xmlQty2 = (float)$xpath2->evaluate('string(//cac:InvoiceLine[1]/cbc:InvoicedQuantity)');
+        $xmlPrice2 = (float)$xpath2->evaluate('string(//cac:InvoiceLine[1]/cac:Price/cbc:PriceAmount)');
+        $xmlAllow2 = (float)$xpath2->evaluate('string(//cac:InvoiceLine[1]/cac:AllowanceCharge/cbc:Amount)');
+        $xmlLineNet2 = (float)$xpath2->evaluate('string(//cac:InvoiceLine[1]/cbc:LineExtensionAmount)');
+        $xmlPctCount2 = (int)$xpath2->evaluate('count(//cac:InvoiceLine[1]/cac:AllowanceCharge/cbc:MultiplierFactorNumeric)');
+        $xmlBaseCount2 = (int)$xpath2->evaluate('count(//cac:InvoiceLine[1]/cac:AllowanceCharge/cbc:BaseAmount)');
+        $this->assertEquals(0, $xmlPctCount2, 'Case 2 XML: MultiplierFactorNumeric omitted when percent rounding differs');
+        $this->assertEquals(0, $xmlBaseCount2, 'Case 2 XML: BaseAmount omitted when percent rounding differs');
+        $this->assertEquals($xmlLineNet2, round(($xmlQty2 * $xmlPrice2) - $xmlAllow2, 2), 'Case 2 XML: Quantity * PriceAmount - Allowance == LineExtensionAmount (0.68)');
+
+        // 3) Single position marked nicht_einrechnen (50 EUR): must be removed from XML lines and trigger BR-16 validation error
+        $positionsCase3 = [
+            [
+                'id' => 3,
+                'menge' => 1,
+                'preis' => 50.00,
+                'rabatt' => 0,
+                'steuersatz' => 19.0,
+                'nicht_einrechnen' => 1,
+                'bezeichnung' => 'Nur Info-Position',
+            ],
+        ];
+        $calc3 = $this->service->calculateDocument('rechnung', $kopf, $positionsCase3);
+        $this->assertEquals(0.00, $calc3['summen']['line_extension_amount'], 'Case 3: Header net sum is 0.00 for excluded-only position');
+        $prepared3 = $this->service->prepareElectronicInvoiceData([
+            'kopf' => $kopf,
+            'rechnungssteller' => ['name' => 'Seller GmbH', 'land' => 'DE', 'emailadresseempfang' => 're@seller.de'],
+            'positionen' => $calc3['positionen'],
+            'steuern' => $calc3['steuern'],
+            'summen' => $calc3['summen'],
+        ]);
+        $this->assertEquals(0, count($prepared3['positionen']), 'Case 3: Excluded-only 50 EUR position is dropped from XML lines (never retained with 0 EUR header)');
+        $errors3 = $this->service->validateElectronicInvoiceData($prepared3);
+        $this->assert(strpos(implode(' ', $errors3), 'BR-16') !== false, 'Case 3: Validation rejects invoice without billable lines (BR-16)');
+
+        // 4) Inconsistent DB-stored line nets that cannot satisfy PEPPOL-EN16931-R120 must be rejected by validation
+        $inconsistentCases = [
+            'qty 300 x 0.01 with DB net 1.00 (unrepresentable at 4 decimals)' => [
+                'id' => 4, 'menge' => 300, 'preis' => 0.01, 'rabatt' => 0, 'steuersatz' => 19.0,
+                'umsatz_netto_gesamt' => 1.00, 'bezeichnung' => 'R120-300',
+            ],
+            'qty 1 x 10.00 with negative DB net -5.00' => [
+                'id' => 5, 'menge' => 1, 'preis' => 10.00, 'rabatt' => 0, 'steuersatz' => 19.0,
+                'umsatz_netto_gesamt' => -5.00, 'bezeichnung' => 'R120-NegNet',
+            ],
+            'qty 0 with non-zero DB net 5.00' => [
+                'id' => 6, 'menge' => 0, 'preis' => 0.00, 'rabatt' => 0, 'steuersatz' => 19.0,
+                'umsatz_netto_gesamt' => 5.00, 'bezeichnung' => 'R120-ZeroQty',
+            ],
+        ];
+        foreach ($inconsistentCases as $label => $badPos) {
+            $calcBad = $this->service->calculateDocument('rechnung', $kopf, [$badPos]);
+            $preparedBad = $this->service->prepareElectronicInvoiceData([
+                'kopf' => $kopf,
+                'rechnungssteller' => $seller,
+                'positionen' => $calcBad['positionen'],
+                'steuern' => $calcBad['steuern'],
+                'summen' => $calcBad['summen'],
+            ]);
+            $errorsBad = $this->service->validateElectronicInvoiceData($preparedBad);
+            $this->assert(
+                strpos(implode(' ', $errorsBad), 'PEPPOL-EN16931-R120') !== false,
+                'Case 4 R120 guard rejects inconsistent line: ' . $label
+            );
+        }
     }
 }
 

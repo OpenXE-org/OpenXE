@@ -245,7 +245,15 @@ class Rechnung extends GenRechnung
                 );
             }
         } else {
-            throw new exception("XML Rechnung fehlgeschlagen!");
+            $belegnr = trim((string)($result['belegnr'] ?? ''));
+            if ($belegnr === '') {
+                $belegnr = trim((string)$this->app->DB->Select("SELECT belegnr FROM rechnung WHERE id = '".(int)$id."' LIMIT 1"));
+            }
+            $label = $belegnr !== '' ? ('Rechnung '.$belegnr) : ('Rechnung #'.(int)$id);
+            $details = (!empty($result['errors']) && is_array($result['errors']))
+                ? implode('; ', $result['errors'])
+                : 'Unbekannter Fehler bei der XML-Erzeugung.';
+            throw new Exception('XML-Rechnung fehlgeschlagen ('.$label.'): '.$details);
         }
 
         $this->app->DB->Update("UPDATE rechnung SET schreibschutz='1', zuarchivieren = '0' WHERE id='$id'");
@@ -1383,6 +1391,7 @@ class Rechnung extends GenRechnung
 
         if ($returnvalue) {
             $result['title'] = 'Rechnung '.$belegdata['kopf']['belegnr'];
+            $result['belegnr'] = (string)($belegdata['kopf']['belegnr'] ?? '');
             $result['filename'] = $filename;
             $result['xml'] = $output ?? '';
             return($result);
@@ -2229,7 +2238,7 @@ class Rechnung extends GenRechnung
   {
     $reArr = $this->app->DB->SelectRow(
       sprintf(
-        "SELECT projekt,belegnr,status,usereditid,
+        "SELECT projekt,belegnr,status,usereditid,xmlrechnung,
         DATE_SUB(NOW(), INTERVAL 30 SECOND) < useredittimestamp AS `open`
         FROM rechnung WHERE id=%d LIMIT 1",
         $invoiceId
@@ -2240,6 +2249,11 @@ class Rechnung extends GenRechnung
     }
     if($reArr['status'] === 'freigegeben') {
       $this->app->erp->RechnungNeuberechnen($invoiceId);
+    }
+    $isXmlInvoice = !empty($reArr['xmlrechnung']);
+    if ($isXmlInvoice) {
+      // Validate and archive XML before locking/marking the invoice as sent
+      $this->app->erp->RechnungArchivieren($invoiceId);
     }
     $projekt = $reArr['projekt'];
     $this->app->erp->RechnungProtokoll($invoiceId,'Rechnung geschlossen');
@@ -2259,7 +2273,9 @@ class Rechnung extends GenRechnung
         $invoiceId
       )
     );
-    $this->app->erp->RechnungArchivieren($invoiceId);
+    if (!$isXmlInvoice) {
+      $this->app->erp->RechnungArchivieren($invoiceId);
+    }
     return true;
   }
 
@@ -2300,6 +2316,7 @@ class Rechnung extends GenRechnung
                 implode(', ', $auswahl)
               )
             );
+            $batchMailErrors = [];
 
             foreach($auswahl as $v) {
               if(!$v) {
@@ -2322,8 +2339,12 @@ class Rechnung extends GenRechnung
                   LIMIT 1"
                 )
               ) {
-                $this->app->erp->RechnungArchivieren($v);
-                $this->app->erp->Rechnungsmail($v);
+                try {
+                  $this->app->erp->RechnungArchivieren($v);
+                  $this->app->erp->Rechnungsmail($v);
+                } catch (Throwable $batchException) {
+                  $batchMailErrors[] = $batchException->getMessage();
+                }
               }
               else if($checkpapier && $drucker && !$xmlrechnung) {
                 $this->app->erp->RechnungArchivieren($v);
@@ -2343,6 +2364,20 @@ class Rechnung extends GenRechnung
                 unlink($tmpfile);
               }
             }
+            if (!empty($batchMailErrors)) {
+              $errorItems = array_map(
+                static function (string $msg): string {
+                  return '<li>' . htmlspecialchars($msg, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';
+                },
+                $batchMailErrors
+              );
+              $this->app->Tpl->Add(
+                'MESSAGE',
+                '<div class="error">Einzelne Rechnungen konnten im Sammelversand nicht verarbeitet werden:<ul>'
+                . implode('', $errorItems)
+                . '</ul></div>'
+              );
+            }
           break;
           case 'versendet':
             $auswahl = $this->app->DB->SelectFirstCols(
@@ -2351,6 +2386,7 @@ class Rechnung extends GenRechnung
                 implode(', ', $auswahl)
               )
             );
+            $batchClosedErrors = [];
             foreach($auswahl as $v) {
               if($v) {
                 $reArr = $this->app->DB->SelectRow(
@@ -2364,8 +2400,26 @@ class Rechnung extends GenRechnung
                 if($reArr['belegnr'] === '' || ($reArr['open'] && $reArr['status'] === 'freigegeben')) {
                   continue;
                 }
-                $this->markInvoiceAsClosed($v);
+                try {
+                  $this->markInvoiceAsClosed($v);
+                } catch (Throwable $batchException) {
+                  $batchClosedErrors[] = $batchException->getMessage();
+                }
               }
+            }
+            if (!empty($batchClosedErrors)) {
+              $errorItems = array_map(
+                static function (string $msg): string {
+                  return '<li>' . htmlspecialchars($msg, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';
+                },
+                $batchClosedErrors
+              );
+              $this->app->Tpl->Add(
+                'MESSAGE',
+                '<div class="error">Einzelne Rechnungen konnten nicht archiviert werden:<ul>'
+                . implode('', $errorItems)
+                . '</ul></div>'
+              );
             }
           break;
           case 'drucken':
