@@ -52,16 +52,7 @@ class Dokumentenvorlage extends SuperFPDF {
     $hintergrund = $this->app->DB->Select("SELECT wert FROM firmendaten_werte WHERE name='hintergrund' LIMIT 1");
     if($hintergrund=="logo")
     {
-      $logo = $this->app->erp->getSettingsFile('logo');
-      $filename = $this->app->erp->GetTMP().$this->app->Conf->WFdbname.'_logo.jpg';
-      if ($handle = fopen($filename, 'w')) {
-        fwrite($handle, $logo);
-        fclose($handle);
-      }
-
-      if(is_file($this->app->erp->GetTMP().$this->app->Conf->WFdbname.'_logo.jpg')){
-        $this->logofile = $this->app->erp->GetTMP() . $this->app->Conf->WFdbname . '_logo.jpg';
-      }
+      $this->logofile = $this->loadStationeryLogo();
       $this->briefpapier='';
     }
     else if($hintergrund=="briefpapier")
@@ -337,7 +328,7 @@ class Dokumentenvorlage extends SuperFPDF {
     $this->Line(0,192,5,192);
 
     if($this->logofile!="")
-      $this->Image($this->logofile,15,10,110);
+      $this->drawStationeryLogo($this->logofile);
 
     if($this->barcode!=""){
       //$this->Rotate(90);

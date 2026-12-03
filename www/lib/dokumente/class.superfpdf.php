@@ -42,6 +42,46 @@ function txtentities($html){
 }
 
 class SuperFPDF extends PDF_EPS {
+  private $stationeryLogoStream;
+  private $stationeryLogoPath;
+  private $stationeryLogoType;
+
+  protected function loadStationeryLogo() {
+    $data = $this->app->erp->getSettingsFile('logo');
+    $info = $data === '' ? false : @getimagesizefromstring($data);
+    if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+      throw new RuntimeException('Das gespeicherte Briefpapier-Logo fehlt oder ist ungueltig.');
+    }
+    $stream = tmpfile();
+    if (!$stream) {
+      throw new RuntimeException('Temporaere Datei fuer das Briefpapier-Logo fehlt.');
+    }
+    if ($info[2] === IMAGETYPE_PNG && !method_exists($this, '_parsepngstream')) {
+      $image = imagecreatefromstring($data);
+      if (!$image) {
+        throw new RuntimeException('Das gespeicherte PNG-Logo ist ungueltig.');
+      }
+      $paper = imagecreatetruecolor($info[0], $info[1]);
+      imagefill($paper, 0, 0, imagecolorallocate($paper, 255, 255, 255));
+      imagecopy($paper, $image, 0, 0, 0, 0, $info[0], $info[1]);
+      $written = imagepng($paper, $stream);
+    } else {
+      $written = fwrite($stream, $data) === strlen($data);
+    }
+    if (!$written || !fflush($stream)) {
+      throw new RuntimeException('Briefpapier-Logo konnte nicht bereitgestellt werden.');
+    }
+    $this->stationeryLogoStream = $stream;
+    $this->stationeryLogoPath = stream_get_meta_data($stream)['uri'];
+    $this->stationeryLogoType = $info[2] === IMAGETYPE_PNG ? 'PNG' : 'JPG';
+    return $this->stationeryLogoPath;
+  }
+
+  protected function drawStationeryLogo($path) {
+    $type = $path === $this->stationeryLogoPath ? $this->stationeryLogoType : '';
+    $this->Image($path, 15, 10, 110, 0, $type);
+  }
+
 
   /***********************************
    *     user space functions

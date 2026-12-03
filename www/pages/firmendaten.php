@@ -903,7 +903,23 @@ class Firmendaten  {
       }
 
       if(!empty($_FILES['logo']['tmp_name']) && $_FILES['logo']['size']>0) {
-        $logo_error = $this->app->erp->checkImage($_FILES['logo']);
+        $path = $_FILES['logo']['tmp_name'];
+        $info = @getimagesize($path);
+        if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)
+            || $info[0] * $info[1] > 16000000 || filesize($path) >= 16777216) {
+          $logo_error = 'Logo ungueltig oder zu gross (maximal 16 Megapixel und unter 16 MiB).';
+        } elseif (!($image = @imagecreatefromstring(file_get_contents($path)))) {
+          $logo_error = 'Das Logo konnte nicht gelesen werden.';
+        } elseif ($info[2] === IMAGETYPE_PNG) {
+          imagepalettetotruecolor($image);
+          imageinterlace($image, false);
+          imagesavealpha($image, true);
+          $written = imagepng($image, $path);
+          clearstatcache(true, $path);
+          if (!$written || filesize($path) >= 16777216) {
+            $logo_error = 'Das PNG konnte nicht gespeichert werden.';
+          }
+        }
         if($logo_error=='') {
           if(!($logo = $this->app->erp->uploadSettigsImage($_FILES['logo'],'logo'))){
             $logo = $this->app->erp->uploadImageIntoDB($_FILES['logo']);

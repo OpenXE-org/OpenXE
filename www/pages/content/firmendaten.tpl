@@ -1,6 +1,67 @@
 
 <script type="text/javascript">
     $(document).ready(function() {
+        const form = document.getElementById('firmendatenform');
+        const logo = form.elements.logo;
+        let converting = false;
+        form.addEventListener('submit', async function(event) {
+            const file = logo.files[0];
+            if (!file || file.type === 'image/jpeg' || file.type === 'image/png') return;
+            event.preventDefault();
+            if (converting) return;
+            converting = true;
+            let url;
+            try {
+                if (file.size >= 16777216) throw new Error();
+                const image = new Image();
+                let source = file;
+                if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+                    const doc = new DOMParser().parseFromString(await file.text(), 'image/svg+xml');
+                    const root = doc.documentElement;
+                    if (root.localName !== 'svg' || root.namespaceURI !== 'http://www.w3.org/2000/svg') throw new Error();
+                    const box = root.viewBox.baseVal;
+                    const absolute = length => length.unitType > 0 && length.unitType !== 2;
+                    const w = root.width.baseVal;
+                    const h = root.height.baseVal;
+                    const fixedSize = absolute(w) && absolute(h);
+                    const width = fixedSize ? w.value : box.width;
+                    const height = fixedSize ? h.value : box.height;
+                    if (!(width > 0 && height > 0)) throw new Error();
+                    if (!root.hasAttribute('viewBox')) root.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+                    // 110 mm at 600 dpi, bounded by the upload pixel limit.
+                    const ratio = height / width;
+                    const targetWidth = Math.min(2598, Math.floor(Math.sqrt(16000000 / ratio)));
+                    const targetHeight = Math.max(1, Math.floor(targetWidth * ratio));
+                    if (!targetWidth || targetHeight > 16000000) throw new Error();
+                    root.setAttribute('width', targetWidth);
+                    root.setAttribute('height', targetHeight);
+                    source = new Blob([new XMLSerializer().serializeToString(root)], {type: 'image/svg+xml'});
+                }
+                url = URL.createObjectURL(source);
+                image.src = url;
+                await image.decode();
+                const width = image.naturalWidth;
+                const height = image.naturalHeight;
+                if (!width || !height || width * height > 16000000) throw new Error();
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                canvas.getContext('2d').drawImage(image, 0, 0);
+                const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                if (!png || png.size >= 16777216) throw new Error();
+                if (logo.files[0] !== file) return;
+                const transfer = new DataTransfer();
+                transfer.items.add(new File([png], 'logo.png', {type: 'image/png'}));
+                logo.files = transfer.files;
+                form.requestSubmit(event.submitter);
+            } catch (error) {
+                window.alert('Logo konnte nicht verarbeitet werden. Bitte Dateiformat und Bildgroesse pruefen.');
+            } finally {
+                if (url) URL.revokeObjectURL(url);
+                converting = false;
+            }
+        });
+
         // "E-Mail"-Tab > Testmail senden
         $('#testmail-senden-button').click(function() {
             $('#fieldset-mailversand-einstellungen').loadingOverlay();
@@ -520,7 +581,7 @@
 						</table>
 						<table width="100%">
 							<tr valign="top">
-								<td width="300"><input type="radio" name="hintergrund" value="logo" [HINTERGRUNDLOGO]>&nbsp;Logo</td><td><input type="file" name="logo">[LOGOVORHANDEN] [HINTERGRUNDLOGOTEXT] (<b style="color:red">Achtung aktuell wird nur JPG unterst&uuml;tzt!</b>)</td>
+								<td width="300"><input type="radio" name="hintergrund" value="logo" [HINTERGRUNDLOGO]>&nbsp;Logo</td><td><input type="file" name="logo" accept=".jpg,.jpeg,.png,.webp,.avif,.svg">[LOGOVORHANDEN] [HINTERGRUNDLOGOTEXT] (JPEG, PNG, WebP, AVIF oder SVG. WebP, AVIF und SVG werden als PNG gespeichert.)</td>
 							</tr>
 							<tr>
 								<td><br></td>
