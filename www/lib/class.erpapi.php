@@ -32,6 +32,7 @@ use Xentral\Modules\SuperSearch\Scheduler\SuperSearchFullIndexTask;
 
 class erpAPI
 {
+  const STATIONERY_LOGO_MM = ['logo_links' => 15, 'logo_oben' => 10, 'logo_breite' => 110];
   var $verbrauchslagervorhanden = null;
   var $commonreadonly=0;
   var $menucounter=0;
@@ -8134,6 +8135,9 @@ public function activateCleanerOnce()
 function StandardFirmendatenWerte()
 {
   $this->NeueFirmendatenWerteSammeln(true);
+  foreach (self::STATIONERY_LOGO_MM as $key => $default) {
+    $this->AddNeuenFirmendatenWert($key, 'varchar', '16', '', $default, $default, 0, 0);
+  }
   $this->AddNeuenFirmendatenWert( 'absender', 'varchar', '1024', '', 'Musterfirma GmbH | Musterweg 5 | 12345 Musterstadt', '', 1, 0);
   $this->AddNeuenFirmendatenWert( 'sichtbar', 'int', '1', '', '1', '1', 0, 0);
   $this->AddNeuenFirmendatenWert( 'barcode', 'int', '1', '', '1', '0', 0, 0);

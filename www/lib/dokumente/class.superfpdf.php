@@ -79,7 +79,16 @@ class SuperFPDF extends PDF_EPS {
 
   protected function drawStationeryLogo($path) {
     $type = $path === $this->stationeryLogoPath ? $this->stationeryLogoType : '';
-    $this->Image($path, 15, 10, 110, 0, $type);
+    $layout = erpAPI::STATIONERY_LOGO_MM;
+    if ($path === $this->stationeryLogoPath) {
+      foreach ($layout as $key => $default) {
+        $value = $this->app->erp->Firmendaten($key);
+        if (is_numeric($value) && $value >= 0 && ($key !== 'logo_breite' || $value > 0)) {
+          $layout[$key] = (float)$value;
+        }
+      }
+    }
+    $this->Image($path, $layout['logo_links'], $layout['logo_oben'], $layout['logo_breite'], 0, $type);
   }
 
 

@@ -902,6 +902,17 @@ class Firmendaten  {
         }
       }
 
+      $logoLayout = [];
+      foreach (erpAPI::STATIONERY_LOGO_MM as $key => $default) {
+        $raw = $this->app->Secure->GetPOST($key);
+        if ($raw === null || $raw === '') continue;
+        $value = str_replace(',', '.', $raw);
+        if (!preg_match('/^\d{1,3}(?:\.\d{1,2})?$/D', $value) || ($key === 'logo_breite' && (float)$value <= 0)) {
+          $error .= 'Bitte die Logomasse in Millimetern angeben. Die Breite muss positiv sein.<br>';
+          break;
+        }
+        $logoLayout[$key] = $value;
+      }
       if(!empty($_FILES['logo']['tmp_name']) && $_FILES['logo']['size']>0) {
         $path = $_FILES['logo']['tmp_name'];
         $info = @getimagesize($path);
@@ -934,10 +945,9 @@ class Firmendaten  {
           $error .= "$logo_error<br>";
         }
       }
-      if ($data['hintergrund'] === 'logo') {
+      if ($logo_error === '' && $data['hintergrund'] === 'logo') {
         //pruefe ob logo vorhanden
-        $logo = $this->app->erp->getSettingsFile('logo');
-        if(strlen($logo)<10){
+        if (!$this->app->DB->Select("SELECT LENGTH(logo) FROM firmendaten WHERE firma='$id' LIMIT 1")) {
           $error .= 'Geben Sie bitte ein Logo zum Hochladen an.<br>';
         }
       }
@@ -1012,6 +1022,9 @@ class Firmendaten  {
 
       if($error=='')
       {
+        foreach ($logoLayout as $key => $value) {
+          $this->app->erp->FirmendatenSet($key, $value);
+        }
         $vorhanden = $this->app->DB->Select("SELECT id FROM firmendaten WHERE firma='$id' LIMIT 1");
 
         if(!is_numeric($vorhanden)) {
@@ -1346,15 +1359,14 @@ class Firmendaten  {
     }
 
 
+    foreach (erpAPI::STATIONERY_LOGO_MM as $key => $default) {
+      $value = $this->app->erp->Firmendaten($key);
+      $this->app->Tpl->Set(strtoupper($key), is_numeric($value) ? (float)$value : $default);
+    }
     $hintergrund=$this->app->erp->Firmendaten("hintergrund");
     $hintergrund_size = 0;
-    switch($hintergrund) {
-      case "briefpapier":
-        $hintergrund_size = strlen($this->app->erp->getSettingsFile('briefpapier'));
-        break;
-      case "logo":
-        $hintergrund_size = strlen($this->app->erp->getSettingsFile('logo'));
-      break;
+    if ($hintergrund === 'briefpapier') {
+      $hintergrund_size = strlen($this->app->erp->getSettingsFile('briefpapier'));
     }
 
     if($hintergrund_size/1000 > 100){
