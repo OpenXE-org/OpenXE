@@ -236,6 +236,11 @@ class Player {
         $this->app->Tpl->Add('ADDITIONALCSPHEADER', VITE_DEV_SERVER.' ');
     }
 
+    if ($module === 'firmendaten' && $this->app->Secure->GetGET('action') === 'edit') {
+      $sources = $this->app->Tpl->Get('ADDITIONALCSPHEADER');
+      $this->app->Tpl->Set('LOGOIMAGECSP', "; img-src 'self' blob: ".$sources);
+    }
+
     $permission = true;
     if(isset($myApp) && method_exists($myApp,'CheckRights'))$permission = $myApp->CheckRights();
     

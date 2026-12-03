@@ -45,6 +45,7 @@ require_once("wrapper_functions.php");
 require_once("pdf_parser.php");
 
 class fpdi_pdf_parser extends pdf_parser {
+    public $infos;
 
     /**
      * Pages
@@ -179,6 +180,10 @@ class fpdi_pdf_parser extends pdf_parser {
     function getInfo() {
         $avail_infos = array("Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate", "Trapped");
 
+        if (!isset($this->xref['trailer'][1]['/Info'])) {
+            $this->infos = array();
+            return;
+        }
         $_infos = $this->pdf_resolve_object($this->c,$this->xref['trailer'][1]['/Info']);
         $infos = array();
 

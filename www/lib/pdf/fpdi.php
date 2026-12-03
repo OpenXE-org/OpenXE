@@ -29,7 +29,6 @@ define ('PDF_TYPE_OBJREF', 8);
 define ('PDF_TYPE_OBJECT', 9);
 define ('PDF_TYPE_STREAM', 10);
 
-ini_set('auto_detect_line_endings',1); // Strongly required!
 
 require_once("fpdf_tpl.php");
 require_once("fpdi_pdf_parser.php");
