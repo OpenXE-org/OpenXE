@@ -495,7 +495,9 @@ class Firmendaten  {
     }
     $logo = $this->app->DB->Select("SELECT logo FROM firmendaten WHERE firma='$id'");
     $logo_type = $this->app->erp->Firmendaten('logo_type');
-    $endung = str_replace('image/','',$logo_type);
+    $endung = $logo_type === 'image/svg+xml' ? 'svg' : str_replace('image/','',$logo_type);
+    header('X-Content-Type-Options: nosniff');
+    header("Content-Security-Policy: sandbox; default-src 'none'");
 
     header('Content-type: '.$logo_type);
     header('Content-Disposition: attachment; filename="logo.'.$endung.'"');
@@ -915,26 +917,23 @@ class Firmendaten  {
       }
       if(!empty($_FILES['logo']['tmp_name']) && $_FILES['logo']['size']>0) {
         $path = $_FILES['logo']['tmp_name'];
-        $info = @getimagesize($path);
-        if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)
-            || $info[0] * $info[1] > 16000000 || filesize($path) >= 16777216) {
-          $logo_error = 'Logo ungueltig oder zu gross (maximal 16 Megapixel und unter 16 MiB).';
-        } elseif (!($image = @imagecreatefromstring(file_get_contents($path)))) {
-          $logo_error = 'Das Logo konnte nicht gelesen werden.';
-        } elseif ($info[2] === IMAGETYPE_PNG) {
-          imagepalettetotruecolor($image);
-          imageinterlace($image, false);
-          imagesavealpha($image, true);
-          $written = imagepng($image, $path);
-          clearstatcache(true, $path);
-          if (!$written || filesize($path) >= 16777216) {
-            $logo_error = 'Das PNG konnte nicht gespeichert werden.';
+        require_once __DIR__.'/../lib/class.stationerylogo.php';
+        try {
+          if (filesize($path) >= 16777216) throw new RuntimeException('Das Logo muss kleiner als 16 MiB sein.');
+          $bytes = file_get_contents($path);
+          $info = @getimagesizefromstring($bytes);
+          if ($info && in_array($info['mime'], ['image/jpeg','image/png','image/webp','image/avif'], true)) {
+            StationeryLogo::decodeRaster($bytes, $info);
+            $mime = $info['mime'];
+          } else {
+            StationeryLogo::svgPdf($bytes, $this->app->erp->GetTMP());
+            $mime = 'image/svg+xml';
           }
+        } catch (RuntimeException $exception) {
+          $logo_error = $exception->getMessage();
         }
         if($logo_error=='') {
-          if(!($logo = $this->app->erp->uploadSettigsImage($_FILES['logo'],'logo'))){
-            $logo = $this->app->erp->uploadImageIntoDB($_FILES['logo']);
-          }
+          $logo = ['image' => base64_encode($bytes), 'type' => $mime];
           $data['hintergrund'] = 'logo';
           $data['briefpapier2vorhanden'] = 0;
           $this->app->erp->FirmendatenSet('logo_type',$logo['type']);

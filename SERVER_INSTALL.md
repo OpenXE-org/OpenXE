@@ -32,6 +32,10 @@ with Zend OPcache v8.1.2, Copyright (c), by Zend Technologies
 ## Install PHP modules
 `sudo apt-get install php-mysql php-cli php-imap php-curl php-xml php-soap php-zip php-mbstring php-gd`
 
+## Stationery logo conversion
+
+Install `librsvg2-bin` for SVG vector logos and `libavif-bin` for AVIF on GD builds without AVIF support. External conversion requires `timeout` and PHP `proc_open` in the web runtime. The restricted PHP example below disables external conversion. Install any fonts used in logos on the rendering server.
+
 ## Configure PHP
 
 Add the following lines to `/etc/php/8.1/apache2/php.ini` and `/etc/php/8.1/cli/php.ini`:
