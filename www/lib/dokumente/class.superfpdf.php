@@ -42,6 +42,72 @@ function txtentities($html){
 }
 
 class SuperFPDF extends PDF_EPS {
+  private $stationeryLogoStream;
+  private $stationeryLogoPath;
+  private $stationeryLogoType;
+  private $stationeryLogoTemplate;
+
+  protected function loadStationeryLogo() {
+    require_once __DIR__.'/../class.stationerylogo.php';
+    $data = base64_decode((string)$this->app->erp->Firmendaten('logo'), true);
+    if ($this->app->erp->Firmendaten('logo_type') === 'image/svg+xml') {
+      $this->stationeryLogoType = 'SVG';
+      return $this->stationeryLogoPath = StationeryLogo::svgPdf($data, $this->app->erp->GetTMP());
+    }
+    $info = $data ? @getimagesizefromstring($data) : false;
+    if (!$info) throw new RuntimeException('Das gespeicherte Briefpapier-Logo ist ungueltig.');
+    $stream = tmpfile();
+    if (!$stream) throw new RuntimeException('Temporaere Datei fuer das Briefpapier-Logo fehlt.');
+    $mm = (float)$this->app->erp->Firmendaten('logo_breite');
+    $width = min($info[0], max(1, (int)ceil(($mm > 0 ? $mm : 110) * 300 / 25.4)));
+    $type = 'PNG';
+    if ($info[2] === IMAGETYPE_JPEG && $width === $info[0]) {
+      $written = fwrite($stream, $data) === strlen($data);
+      $type = 'JPG';
+    } else {
+      $image = StationeryLogo::decodeRaster($data, $info);
+      $height = max(1, (int)round($info[1] * $width / $info[0]));
+      $paper = imagecreatetruecolor($width, $height);
+      imagefill($paper, 0, 0, imagecolorallocate($paper, 255, 255, 255));
+      imagecopyresampled($paper, $image, 0, 0, 0, 0, $width, $height, $info[0], $info[1]);
+      if ($info[2] === IMAGETYPE_JPEG) {
+        $type = 'JPG';
+        $written = imagejpeg($paper, $stream, 88);
+      } else {
+        $written = imagepng($paper, $stream, 9);
+      }
+    }
+    if (!$written || !fflush($stream)) {
+      throw new RuntimeException('Briefpapier-Logo konnte nicht bereitgestellt werden.');
+    }
+    $this->stationeryLogoStream = $stream;
+    $this->stationeryLogoPath = stream_get_meta_data($stream)['uri'];
+    $this->stationeryLogoType = $type;
+    return $this->stationeryLogoPath;
+  }
+
+  protected function drawStationeryLogo($path) {
+    $type = $path === $this->stationeryLogoPath ? $this->stationeryLogoType : '';
+    $layout = erpAPI::STATIONERY_LOGO_MM;
+    if ($path === $this->stationeryLogoPath) {
+      foreach ($layout as $key => $default) {
+        $value = $this->app->erp->Firmendaten($key);
+        if (is_numeric($value) && $value >= 0 && ($key !== 'logo_breite' || $value > 0)) {
+          $layout[$key] = (float)$value;
+        }
+      }
+    }
+    if ($type === 'SVG') {
+      if ($this->stationeryLogoTemplate === null) {
+        $this->setSourceFile($path);
+        $this->stationeryLogoTemplate = $this->ImportPage(1);
+      }
+      $this->useTemplate($this->stationeryLogoTemplate, $layout['logo_links'], $layout['logo_oben'], $layout['logo_breite']);
+      return;
+    }
+    $this->Image($path, $layout['logo_links'], $layout['logo_oben'], $layout['logo_breite'], 0, $type);
+  }
+
 
   /***********************************
    *     user space functions

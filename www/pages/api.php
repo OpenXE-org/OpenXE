@@ -3483,6 +3483,8 @@ XML;
       }
       if($logo && !isset($xml->xml->logo)){
         $this->AddToXMLObj($xml, 'logo','', $logo, $n, $erg);
+        $mime = $this->app->erp->Firmendaten('logo_type') ?: 'image/jpeg';
+        $this->AddToXMLObj($xml, 'logo_type','', $mime, $n, $erg);
       }
       if($briefpapier_typ && !isset($xml->xml->briefpapier_typ)){
         $this->AddToXMLObj($xml, 'briefpapier_typ','', $briefpapier_typ, $n, $erg);

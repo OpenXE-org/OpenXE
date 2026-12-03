@@ -520,8 +520,11 @@
 						</table>
 						<table width="100%">
 							<tr valign="top">
-								<td width="300"><input type="radio" name="hintergrund" value="logo" [HINTERGRUNDLOGO]>&nbsp;Logo</td><td><input type="file" name="logo">[LOGOVORHANDEN] [HINTERGRUNDLOGOTEXT] (<b style="color:red">Achtung aktuell wird nur JPG unterst&uuml;tzt!</b>)</td>
+								<td width="300"><input type="radio" name="hintergrund" value="logo" [HINTERGRUNDLOGO]>&nbsp;Logo</td><td><input type="file" name="logo" accept=".jpg,.jpeg,.png,.webp,.avif,.svg">[LOGOVORHANDEN] [HINTERGRUNDLOGOTEXT] (JPEG, PNG, WebP, AVIF oder SVG. Das Original bleibt erhalten.)</td>
 							</tr>
+							<tr><td><label for="logo_breite">Logobreite</label></td><td><input type="number" step="0.01" min="0.01" max="999.99" id="logo_breite" name="logo_breite" value="[LOGO_BREITE]"> mm</td></tr>
+							<tr><td><label for="logo_links">Logoabstand von links</label></td><td><input type="number" step="0.01" min="0" max="999.99" id="logo_links" name="logo_links" value="[LOGO_LINKS]"> mm</td></tr>
+							<tr><td><label for="logo_oben">Logoabstand von oben</label></td><td><input type="number" step="0.01" min="0" max="999.99" id="logo_oben" name="logo_oben" value="[LOGO_OBEN]"> mm</td></tr>
 							<tr>
 								<td><br></td>
 							</tr>

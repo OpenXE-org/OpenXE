@@ -547,13 +547,8 @@ class Systemhealth {
 
     $hintergrund=$this->app->erp->Firmendaten('hintergrund');
     $hintergrund_size = 0;
-    switch($hintergrund) {
-      case 'briefpapier':
-        $hintergrund_size = strlen($this->app->erp->getSettingsFile('briefpapier'));
-        break;
-      case 'logo':
-        $hintergrund_size = strlen($this->app->erp->getSettingsFile('logo'));
-        break;
+    if ($hintergrund === 'briefpapier') {
+      $hintergrund_size = strlen($this->app->erp->getSettingsFile('briefpapier'));
     }
 
     if($hintergrund_size / 1000 > 100){

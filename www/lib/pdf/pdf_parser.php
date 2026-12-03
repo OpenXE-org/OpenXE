@@ -45,6 +45,7 @@ if (!defined ('PDF_TYPE_STREAM'))
 require_once("pdf_context.php");
 
 class pdf_parser {
+    public $actual_obj;
 	
 	/**
      * Filename
@@ -181,6 +182,24 @@ class pdf_parser {
     	return (int) $matches[1];
     }
 
+    private function readXrefLine() {
+        $line = '';
+        while (($byte = fgetc($this->f)) !== false) {
+            if ($byte === "\n") {
+                break;
+            }
+            if ($byte === "\r") {
+                $next = fgetc($this->f);
+                if ($next !== false && $next !== "\n") {
+                    fseek($this->f, -1, SEEK_CUR);
+                }
+                break;
+            }
+            $line .= $byte;
+        }
+        return $line;
+    }
+
     /**
      * Read xref-table
      *
@@ -192,7 +211,7 @@ class pdf_parser {
     function pdf_read_xref(&$result, $offset, $start = null, $end = null) {
 		if (is_null ($start) || is_null ($end)) {
             fseek($this->f, $o_pos = $offset);
-            $data = trim(fgets($this->f));
+            $data = trim($this->readXrefLine());
             
             if ($data !== 'xref') {
             	fseek($this->f, $o_pos);
@@ -204,7 +223,7 @@ class pdf_parser {
     		}
 
     		$o_pos = ftell($this->f);
-    	    $data = explode(' ', trim(fgets($this->f)));
+            $data = explode(' ', trim($this->readXrefLine()));
 			if (count($data) != 2) {
     	        fseek($this->f, $o_pos);
     	        $data = explode(' ', trim(_fgets($this->f, true)));
@@ -235,7 +254,7 @@ class pdf_parser {
     	}
 
     	$o_pos = ftell($this->f);
-        $data = fgets($this->f);
+        $data = $this->readXrefLine();
 		
         if (preg_match("/trailer/",$data)) {
         	if (preg_match("/(.*trailer[ \n\r]+)/",$data,$m)) {
