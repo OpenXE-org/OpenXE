@@ -5,6 +5,7 @@
  */
 
 use Xentral\Components\Database\Exception\QueryFailureException;
+use Xentral\Components\Http\Session\SessionHandler;
 
 class Mahnwesen {
 
@@ -285,7 +286,7 @@ class Mahnwesen {
                               true
                           );
 
-                        if ($result = 0) {
+                        if (!$result) {
                             $msg .= "<div class=\"error\">Fehler beim E-Mail-Versand bei Rechnung ".$mahnung['rechnung']['belegnr'].".</div>";                  
                             continue;
                         }
@@ -297,7 +298,7 @@ class Mahnwesen {
 
                     unlink($tmpfile);
 
-                    $sql = "UPDATE rechnung set mahnwesen_datum = CURRENT_DATE, versendet_mahnwesen = 1 WHERE id IN (".implode(', ',$auswahl).')';
+                    $sql = "UPDATE rechnung set mahnwesen_datum = CURRENT_DATE, versendet_mahnwesen = 1 WHERE id = ".$rechnung_id;
                     $this->app->DB->Update($sql);
 
                 }
@@ -429,6 +430,25 @@ class Mahnwesen {
         $this->app->erp->MenuEintrag("index.php?module=einstellungen&action=list", "Zur&uuml;ck");
         $this->app->erp->Headlines('Mahnwesen Einstellungen');
 
+        $session = $this->app->Container->get('Session');
+        if ($this->app->Secure->GetPOST('submit') != '') {
+            $token = $this->app->Secure->GetPOST('csrf_token');
+            $fristTage = filter_var($this->app->Secure->GetPOST('frist_letzte_stufe'), FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 1]
+            ]);
+            if (!$session->isCsrfTokenValid('mahnwesen_einstellungen', $token, true)) {
+                $this->app->Tpl->Set('MESSAGE', '<div class="error">Ungueltiges Sicherheitstoken. Bitte erneut speichern.</div>');
+            } elseif ($fristTage === false) {
+                $this->app->Tpl->Set('MESSAGE', '<div class="error">Die Ersatzfrist muss mindestens einen Tag betragen.</div>');
+            } else {
+                $this->app->erp->SetKonfigurationValue('mahnwesen_frist_letzte_stufe', $fristTage);
+                $this->app->Tpl->Set('MESSAGE', '<div class="success">Die Einstellungen wurden gespeichert.</div>');
+            }
+        }
+        $this->app->Tpl->Set('FRIST_LETZTE_STUFE', max(1, (int)$this->app->erp->GetKonfiguration('mahnwesen_frist_letzte_stufe') ?: 14));
+        $this->app->Tpl->Set('CSRF_TOKEN', $session->createCsrfToken('mahnwesen_einstellungen'));
+        SessionHandler::commitSession($session);
+
         $this->app->YUI->TableSearch('TAB1', 'mahnwesen_einstellungen', "show", "", "", basename(__FILE__), __CLASS__);
         $this->app->Tpl->Parse('PAGE', "mahnwesen_einstellungen.tpl");
     }    
@@ -556,6 +576,17 @@ class Mahnwesen {
     }
 
 
+    public static function BerechneFristTage(array $stufenTage, int $aktuelleTage, int $ersatzTage): int {
+        $naechsteTage = null;
+        foreach ($stufenTage as $tage) {
+            $tage = (int)$tage;
+            if ($tage > $aktuelleTage && ($naechsteTage === null || $tage < $naechsteTage)) {
+                $naechsteTage = $tage;
+            }
+        }
+        return max(1, $naechsteTage === null ? $ersatzTage : $naechsteTage - $aktuelleTage);
+    }
+
     /*
     * Constuct the Mahnwesen message according to GeschäftsbriefVorlage
     * Returns Array (string betreff, string body, boolean mail, boolean druck, array rechnung)
@@ -614,7 +645,7 @@ class Mahnwesen {
           $ist = $rechnungarr['ist'];
           $land = $rechnungarr['land'];
           $mahnwesen_datum = $rechnungarr['mahnwesen_datum'];
-          $mahnwesen_datum_deutsch = $rechnungarr['mahnwesen_datum_de'];
+          $mahnwesen_datum_deutsch = date('d.m.Y');
           $zahlungsweise = $rechnungarr['zahlungsweise'];
           $zahlungsstatus = $rechnungarr['zahlungsstatus'];
           $zahlungszieltage = $rechnungarr['zahlungszieltage'];
@@ -623,12 +654,6 @@ class Mahnwesen {
           $waehrung = $rechnungarr['waehrung'];           
 
           $zahlungdatum = $this->app->DB->Select("SELECT DATE_FORMAT(DATE_ADD(datum, INTERVAL $zahlungszieltage DAY),'%d.%m.%Y') FROM rechnung WHERE id='$rechnung_id' LIMIT 1");
-
-          if($_datum!=null)
-          {
-            $mahnwesen_datum = $this->app->String->Convert($_datum,'%1.%2.%3','%3-%2-%1');
-            $mahnwesen_datum_deutsch = $_datum;
-          }
 
           $zahlungsweise = strtolower($zahlungsweise);
         /*
@@ -678,9 +703,10 @@ class Mahnwesen {
 
           $tage = max(0, (int)$rechnungarr['mahn_tage']);
 
-          $mahnwesen_datum_valid = !empty($mahnwesen_datum) && $mahnwesen_datum !== '0000-00-00';
-          $fristTs = $mahnwesen_datum_valid ? strtotime($mahnwesen_datum.' +'.$tage.' days') : false;
-          $frist_de = $fristTs === false ? '' : date('d.m.Y', $fristTs);
+          $stufen = $this->app->DB->SelectArr("SELECT tage FROM mahnwesen");
+          $ersatzTage = (int)$this->app->erp->GetKonfiguration('mahnwesen_frist_letzte_stufe') ?: 14;
+          $fristTage = self::BerechneFristTage(array_column($stufen ?: [], 'tage'), (int)$rechnungarr['mahn_tage'], $ersatzTage);
+          $frist_de = date('d.m.Y', strtotime('+'.$fristTage.' days'));
 
 /*          $datummahnung= $this->app->DB->Select("SELECT DATE_FORMAT(DATE_ADD('$mahnwesen_datum', INTERVAL $tage DAY),'%d.%m.%Y')");
           $datumrechnungzahlungsziel= $this->app->DB->Select("SELECT DATE_FORMAT(DATE_ADD('$datum_sql', INTERVAL $zahlungszieltage DAY),'%d.%m.%Y')");
@@ -747,6 +773,8 @@ class Mahnwesen {
         return(array(
                 'betreff' => $betreff,
                 'body' => $body,
+                'mahndatum' => $mahnwesen_datum_deutsch,
+                'frist' => $frist_de,
                 'mail' => $rechnungarr['mahn_mail'] != 0,
                 'druck' => $rechnungarr['mahn_druck'] != 0,
                 'adresse' => $rechnungarr['adresse'],
