@@ -661,6 +661,10 @@ class Shopimporter_Woocommerce extends ShopimporterBase
       $return[$i]->success = true;
       $artikel = $tmp[$i]['artikel'];
 
+      if ($artikel === 'ignore') {
+        continue;
+      }
+
         if (!empty($this->productsmarty)) {
             $smarty = new Smarty;
             $directory = $this->app->erp->GetTMP().'/smarty/templates';

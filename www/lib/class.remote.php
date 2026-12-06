@@ -1768,14 +1768,8 @@ class Remote
             }
             $data[$i]['checksum'] = $tmp->GetChecksum();
             if ($data[$i]['preis'] == '' && !empty($artikelexport) && !$nurlager) {
-/*                if ($lagerexport) { Removed, because this makes no sense. If price is missing, provoke an error
-                    $nurlager = true;
-                } else {*/
-                    $this->app->erp->Systemlog(
-                        'Shopexport bei Artikel ' . $data[$i]['nummer'] . ' ' . $data[$i]['name_de'] . ' fehlgeschlagen, da Verkaufspreis fehlt.'
-                    );
-                    $data[$i]['artikel'] = 'ignore';
-/*                }*/
+                $this->logger->error('RemoteSendArticleList, Preis fehlt bei Artikel '.$data[$i]['nummer']);
+                $data[$i]['artikel'] = 'ignore';
             }
 
             $steuerermaessigt = ($this->app->erp->GetStandardSteuersatzErmaessigt($projekt) + 100) / 100.0;
