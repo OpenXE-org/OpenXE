@@ -1307,23 +1307,29 @@ class Shopimporter_Woocommerce extends ShopimporterBase
     curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, $timeout_seconds);
     curl_setopt($ch, CURLOPT_TIMEOUT, $timeout_seconds);
 
-    $response = curl_exec($ch);
-    if (curl_error($ch)) {
-        $this->error[] = curl_error($ch);
-    } else {
-        $response = json_decode($response, associative: true);
+    $status = false;
+    $retries = 0;
+    while (!$status && $retries < 3) {
+        $response = curl_exec($ch);
+        if (curl_error($ch)) {
+            $this->error[] = curl_error($ch);
+        } else {
+            $response = json_decode($response, associative: true);
+        }
+        curl_close($ch);
+        $information = curl_getinfo($ch);
+        $status = $information['http_code'] >= 200  && $information['http_code'] <= 299;
+        $retries++;
     }
-    curl_close($ch);
-
-    $information = curl_getinfo($ch);
 
     $result = [
-        'status' => ($information['http_code'] >= 200  && $information['http_code'] <= 299),
+        'status' => $status,
         'response' => $response,
         'message' => $response['message']
     ];
 
     if ($debug) {
+        $result['tries'] = $retries;
         $result['curl_errno'] = curl_errno($ch);
         $result['curl_error'] = curl_error($ch);
         $result['curl_getinfo'] = $information;
