@@ -333,10 +333,7 @@ class Shopimporter_Woocommerce extends ShopimporterBase
       if ($couponLine && is_array($couponLine) && isset($couponLine[0]) && (String) $couponLine[0]->code !== '') {
         $order['rabattname'] = (String) $couponLine[0]->code;
       }
-
     }
-
-
 
     $seperateShippingAddress = !self::compareObjects(
       $wcOrder->billing,
@@ -951,7 +948,7 @@ class Shopimporter_Woocommerce extends ShopimporterBase
    *
    * @return string
    */
-  public function ImportAuth()
+  public function ImportAuth(bool $ssl_ignore = false)
   {
     try {
       $orders = $this->client->get('orders', ['per_page' => '1']);
@@ -960,7 +957,7 @@ class Shopimporter_Woocommerce extends ShopimporterBase
     }
 
     if (!empty($this->ImportWordpressUserName)) {
-        $result = $this->wordpress_request('users/me', debug: true, ssl_ignore: true);
+        $result = $this->wordpress_request('users/me', ssl_ignore: $this->ssl_ignore, debug: true);
         if ($result['status'] != 1) {
             return 'failed: Verbindung zur Wordpress API '.$result['message'];
         }
@@ -990,6 +987,7 @@ class Shopimporter_Woocommerce extends ShopimporterBase
 
     $this->protokoll = $felder['protokoll'] ?? null;
     $this->ssl_ignore = $felder['ssl_ignore'] ?? false;
+    $this->debug = $felder['debug'] ?? false;
     $ImportWooCommerceApiSecret = $felder['ImportWoocommerceApiSecret'] ?? '';
     $ImportWooCommerceApiKey = $felder['ImportWoocommerceApiKey'] ?? '';
     $ImportWooCommerceApiUrl = $felder['ImportWoocommerceApiUrl'] ?? '';
@@ -1056,6 +1054,7 @@ class Shopimporter_Woocommerce extends ShopimporterBase
     $ImportWooCommerceApiKey = $this->app->Secure->GetPOST('ImportWoocommerceApiKey');
     $ImportWooCommerceApiSecret = $this->app->Secure->GetPOST('ImportWoocommerceApiSecret');
     $ImportWooCommerceApiUrl = $this->app->Secure->GetPOST('ImportWoocommerceApiUrl');
+    $ssl_ignore = $this->app->Secure->GetPOST('ssl_ignore');
 
     if (empty($ImportWooCommerceApiUrl)) {
       return new JsonResponse(['error' => 'Bitte die API-Url angeben'], JsonResponse::HTTP_BAD_REQUEST);
@@ -1072,9 +1071,9 @@ class Shopimporter_Woocommerce extends ShopimporterBase
       $ImportWooCommerceApiSecret,
       ['query_string_auth' => true],
       $this->logger,
-      $this->ssl_ignore
+      $ssl_ignore
     );
-    $auth = $this->ImportAuth();
+    $auth = $this->ImportAuth($ssl_ignore);
 
     if ($auth !== 'success') {
       return new JsonResponse(['error' => $auth], JsonResponse::HTTP_BAD_REQUEST);
@@ -1175,7 +1174,7 @@ class Shopimporter_Woocommerce extends ShopimporterBase
         'ausblenden' => array('abholmodus' => array('zeitbereich')),
         'archiv' => array('ab_nummer'),
         'felder' => array(
-        //          'protokoll'=>array('typ'=>'checkbox','bezeichnung'=>'Protokollierung im Logfile:'),
+        'debug' => array('typ' => 'checkbox', 'bezeichnung' => 'Debugging im Log:'),
         'ssl_ignore' => array('typ' => 'checkbox', 'bezeichnung' => 'SSL-Prüfung abschalten:', 'info' => 'Nur für Testzwecke!'),
         'ImportWoocommerceApiKey' => array('typ' => 'text', 'bezeichnung' => '{|API Key:', 'size' => 60),
         'ImportWoocommerceApiSecret' => array('typ' => 'text', 'bezeichnung' => '{|API Secret|}:', 'size' => 60),
@@ -1345,8 +1344,8 @@ class Shopimporter_Woocommerce extends ShopimporterBase
                     getdata: [
                         'search' => urlencode($datei['filename'])
                     ],
-                    debug: true,
-                    ssl_ignore: true
+                    debug: $this->debug,
+                    ssl_ignore: $this->ssl_ignore
             );
 
             if ($result['status'] == 1) {
@@ -1361,8 +1360,8 @@ class Shopimporter_Woocommerce extends ShopimporterBase
                             method: 'POST',
                             content_disposition: 'attachment; filename="' . $datei['filename'] . '"',
                             content_type: $datei['mimetype'] ?: 'application:octet-stream',
-                            debug: true,
-                            ssl_ignore: true
+                            debug: $this->debug,
+                            ssl_ignore: $this->ssl_ignore
                     );
 
                     $response = $result['response'];
@@ -1383,23 +1382,33 @@ class Shopimporter_Woocommerce extends ShopimporterBase
                             method: 'POST',
                             content_disposition: 'attachment; filename="' . $datei['filename'] . '"',
                             content_type: $datei['mimetype'] ?: 'application:octet-stream',
-                            debug: true,
-                            ssl_ignore: true
+                            debug: $this->debug,
+                            ssl_ignore: $this->ssl_ignore
                     );
-                    if ($result['http_code'] >= 200 && $result['http_code'] <= 299) {
+                    if ($result['status']) {
                         $fileResult['status'] = 'created';
                         $fileResult['wordpressid'] = $response['id'];
                         $fileResult['url'] = $response['guid']['rendered'];
                     } else {
                         $uploadFilesResult['success'] = false;
                         $fileResult['success'] = false;
-                        $fileResult['status'] = 'file creation failed'.($result['http_code']?(" http code".$result['http_code']):'');
+                        $fileResult['status'] = 'file creation failed'.($result['http_code']?(" http code".$result['http_code']):' No http code returned');
+			$fileResult['result'] = $result;
+		        $this->logger->error(
+		                'WooCommerce upload file',
+		                $fileResult
+		        );
                     }
                 }
             } else {
                 $uploadFilesResult['success'] = false;
                 $fileResult['success'] = false;
                 $fileResult['status'] = 'media search failed';
+		$fileResult['result'] = $result;
+	        $this->logger->error(
+	                'WooCommerce upload file',
+	                $fileResult
+	        );
             }
             $uploadFilesResult['files'][] = $fileResult;
         }
