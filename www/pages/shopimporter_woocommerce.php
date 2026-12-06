@@ -1308,6 +1308,8 @@ class Shopimporter_Woocommerce extends ShopimporterBase
     ];
 
     if ($debug) {
+        $result['curl_errno'] = curl_errno($ch);
+        $result['curl_error'] = curl_error($ch);
         $result['curl_getinfo'] = $information;
         $result['curl_postdata_500_bytes'] = mb_substr($postdata,0,500);
         $this->logger->debug(
