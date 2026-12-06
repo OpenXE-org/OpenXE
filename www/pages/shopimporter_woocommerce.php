@@ -1358,12 +1358,12 @@ class Shopimporter_Woocommerce extends ShopimporterBase
             $postdata = file_get_contents($datei['dateipfad']);
 
             $result = $this->wordpress_request(
-                    endpoint: 'media',
-                    getdata: [
-                        'search' => urlencode($datei['filename'])
-                    ],
-                    debug: $this->debug,
-                    ssl_ignore: $this->ssl_ignore
+                endpoint: 'media',
+                getdata: [
+                    'search' => urlencode($datei['filename'])
+                ],
+                debug: $this->debug,
+                ssl_ignore: $this->ssl_ignore
             );
 
             if ($result['status'] == 1) {
@@ -1373,17 +1373,15 @@ class Shopimporter_Woocommerce extends ShopimporterBase
 
                 if (is_numeric($file_wordpress_id)) { // File exists -> update
                     $result = $this->wordpress_request(
-                            endpoint: 'media/' . $file_wordpress_id,
-                            postdata: $postdata,
-                            method: 'POST',
-                            content_disposition: 'attachment; filename="' . $datei['filename'] . '"',
-                            content_type: $datei['mimetype'] ?: 'application:octet-stream',
-                            debug: $this->debug,
-                            ssl_ignore: $this->ssl_ignore
+                        endpoint: 'media/' . $file_wordpress_id,
+                        postdata: $postdata,
+                        method: 'POST',
+                        content_disposition: 'attachment; filename="' . $datei['filename'] . '"',
+                        content_type: $datei['mimetype'] ?: 'application:octet-stream',
+                        debug: $this->debug,
+                        ssl_ignore: $this->ssl_ignore
                     );
-
                     $response = $result['response'];
-
                     if ($result['status'] != 1 || $response['id'] != $file_wordpress_id) {
                         $uploadFilesResult['success'] = false;
                         $fileResult['success'] = false;
@@ -1395,14 +1393,15 @@ class Shopimporter_Woocommerce extends ShopimporterBase
                     }
                 } else { // New file
                     $result = $this->wordpress_request(
-                            endpoint: 'media',
-                            postdata: $postdata,
-                            method: 'POST',
-                            content_disposition: 'attachment; filename="' . $datei['filename'] . '"',
-                            content_type: $datei['mimetype'] ?: 'application:octet-stream',
-                            debug: $this->debug,
-                            ssl_ignore: $this->ssl_ignore
+                        endpoint: 'media',
+                        postdata: $postdata,
+                        method: 'POST',
+                        content_disposition: 'attachment; filename="' . $datei['filename'] . '"',
+                        content_type: $datei['mimetype'] ?: 'application:octet-stream',
+                        debug: $this->debug,
+                        ssl_ignore: $this->ssl_ignore
                     );
+                    $response = $result['response'];
                     if ($result['status']) {
                         $fileResult['status'] = 'created';
                         $fileResult['wordpressid'] = $response['id'];
@@ -1411,28 +1410,28 @@ class Shopimporter_Woocommerce extends ShopimporterBase
                         $uploadFilesResult['success'] = false;
                         $fileResult['success'] = false;
                         $fileResult['status'] = 'file creation failed'.($result['http_code']?(" http code".$result['http_code']):' No http code returned');
-			$fileResult['result'] = $result;
-		        $this->logger->error(
-		                'WooCommerce upload file',
-		                $fileResult
-		        );
+            			$fileResult['result'] = $result;
+		                $this->logger->error(
+		                    'WooCommerce upload file',
+		                    $fileResult
+		                );
                     }
                 }
             } else {
                 $uploadFilesResult['success'] = false;
                 $fileResult['success'] = false;
                 $fileResult['status'] = 'media search failed';
-		$fileResult['result'] = $result;
-	        $this->logger->error(
+        		$fileResult['result'] = $result;
+                $this->logger->error(
 	                'WooCommerce upload file',
-	                $fileResult
-	        );
+                    $fileResult
+	            );
             }
             $uploadFilesResult['files'][] = $fileResult;
         }
         $this->logger->debug(
-                'WooCommerce upload files',
-                $uploadFilesResult
+            'WooCommerce upload files',
+            $uploadFilesResult
         );
 
         return($uploadFilesResult);
