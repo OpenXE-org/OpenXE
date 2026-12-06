@@ -661,6 +661,8 @@ class Shopimporter_Woocommerce extends ShopimporterBase
       $return[$i]->success = true;
       $artikel = $tmp[$i]['artikel'];
 
+      $this->logger->debug("WooCommerce ImportSendList start artikel ".$tmp[$i]['nummer'], $tmp[$i]);
+
       if ($artikel === 'ignore') {
         continue;
       }
@@ -676,6 +678,8 @@ class Shopimporter_Woocommerce extends ShopimporterBase
             }
             $transformed = json_decode($smarty->fetch('string:'.$this->productsmarty),true);
             $tmp[$i] = array_merge((array) $tmp[$i], $transformed);
+
+            $this->logger->debug("WooCommerce Productsmarty angewendet", $tmp[$i]);
         }
 
       $return[$i]->articleId = intval($artikel);
@@ -768,6 +772,7 @@ class Shopimporter_Woocommerce extends ShopimporterBase
             foreach ($transformed as $key => $value) {
                 $commonMetaData[] = array('key' => $key, 'value' => $value);
             }
+            $this->logger->debug("WooCommerce Metadatasmarty angewendet", $commonMetaData);
         }
 
       // Attributes that are used for both updating an existing product as well as creating a new one
@@ -849,9 +854,8 @@ class Shopimporter_Woocommerce extends ShopimporterBase
 
       // Update the associated product categories
 
-      if ($this->kategorienuebertragen) {
-          $chosenCats = array();
-          if (isset($tmp[$i]['kategorien']) || isset($tmp[$i]['kategoriename'])) {
+        $chosenCats = array();
+        if (isset($tmp[$i]['kategorien']) || isset($tmp[$i]['kategoriename'])) {
             $kategorien = $tmp[$i]['kategorien'];
             if (!($kategorien) && !self::emptyString($tmp[$i]['kategoriename'])) {
               $kategorien = array(
@@ -860,7 +864,11 @@ class Shopimporter_Woocommerce extends ShopimporterBase
                 )
               );
             }
+
             if ((!empty($kategorien) ? count($kategorien) : 0) > 0) {
+
+              $this->logger->debug("WooCommerce suche Kategorien: ".implode(", ",array_column($kategorien,'name')));
+
               // Retrive all WC categories via API
               $allWooCommerceCategories = $this->client->get('products/categories', ['per_page' => '100']);
 
@@ -881,12 +889,17 @@ class Shopimporter_Woocommerce extends ShopimporterBase
                   // get  id of that WC Category
                   $wcCatId = array_search($wawi_cat_name, $searchWpCategories);
 
-                } else {
+                } else if ($this->kategorienuebertragen) {
+
                   // No matching category exists
                   $wcCatId = $this->client->post('products/categories', [
                     'name' => $wawi_cat_name,
                   ])->id;
 
+                  $this->logger->debug("WooCommerce Kategorie angelegt: ".$wawi_cat_name);
+
+                } else {
+                  $this->logger->error("WooCommerce Kategorie nicht gefunden: ".$wawi_cat_name);
                 }
 
                 if ($wcCatId) {
@@ -895,7 +908,6 @@ class Shopimporter_Woocommerce extends ShopimporterBase
               }
             }
         }
-      } // kategorienuebertragen
 
       if (!empty($chosenCats)) {
         $commonProductAtts['categories'] = $chosenCats;
