@@ -6700,8 +6700,6 @@ Die Gesamtsumme stimmt nicht mehr mit urspr&uuml;nglich festgelegten Betrag '.
             }
           break;
           case 'vorkommissionieren_ohne_etiketten':
-              $vorkommissionieren_ohne_etiketten = true;
-            // break ommitted
           case 'vorkommissionieren':
 
                 $kommissionierlagerplatz = $this->app->Secure->GetPOST('kommissionierlagerplatz');
@@ -6774,7 +6772,9 @@ Die Gesamtsumme stimmt nicht mehr mit urspr&uuml;nglich festgelegten Betrag '.
                                 druckercode: $druckercode,
                                 kommentar: "Kommissioniert in ".$lagerplatz['kurzbezeichnung']);
                         }
-                        $this->Kommissionieren_etiketten_drucken($v);
+                        if ($submit === 'vorkommissionieren') {
+                            $this->Kommissionieren_etiketten_drucken($v);
+                        }
                     }
 
                     if (!empty($kein_kommissionierlagerplatz)) {
