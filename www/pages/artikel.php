@@ -5231,7 +5231,7 @@ class Artikel extends GenArtikel {
     if($einkaufspreise == '' || $einkaufspreise <= 0){
       $einkaufspreise = 0;
     }
-    if($verkaufspreise == '' || $einkaufspreise <= 0){
+    if($verkaufspreise == '' || $verkaufspreise <= 0){
       $verkaufspreise = 0;
     }
     if($dateien == '' || $dateien <= 0){
