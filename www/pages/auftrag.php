@@ -3935,11 +3935,12 @@ class Auftrag extends GenAuftrag
 
       //TODO eventuell wenn es Rechnung schon gibt keine weitere erstellen
       $newid = $this->app->erp->WeiterfuehrenAuftragZuRechnung($id);
-      $belegnr = (string)$this->app->DB->Select("SELECT belegnr FOM rechnung WHERE id='$newid' LIMIT 1");
+      $belegnr = (string)$this->app->DB->Select("SELECT belegnr FROM rechnung WHERE id='$newid' LIMIT 1");
       if($belegnr==='' || $belegnr==='0') {
         $belegnr = $this->app->erp->GetNextNummer('rechnung',$projekt,$newid);
       }
       $this->app->DB->Update("UPDATE rechnung SET belegnr='$belegnr', status='freigegeben' WHERE id='$newid' LIMIT 1");
+      $this->app->erp->markInvoicePaidOnRelease((int)$newid);
       $this->app->erp->RechnungProtokoll($newid,'Rechnung freigegeben');
       $this->app->erp->ANABREGSNeuberechnen($newid,"rechnung");
 
@@ -5858,7 +5859,8 @@ Die Gesamtsumme stimmt nicht mehr mit urspr&uuml;nglich festgelegten Betrag '.
           }
           $this->app->DB->Update("UPDATE rechnung SET lieferschein='$lieferschein' WHERE id='$rechnung' LIMIT 1");
 
-          $re_belegnr = (string)$this->app->DB->Select("SELECT belegnr FROM rechnung WHERE id='$rechnung' LIMIT 1");
+          $invoiceState = $this->app->DB->SelectRow("SELECT belegnr, status FROM rechnung WHERE id='$rechnung' LIMIT 1");
+          $re_belegnr = (string)$invoiceState['belegnr'];
           if($re_belegnr==='' || $re_belegnr==='0')
           {
             $re_belegnr = $this->app->erp->GetNextNummer('rechnung',$projekt,$rechnung);
@@ -5877,6 +5879,9 @@ Die Gesamtsumme stimmt nicht mehr mit urspr&uuml;nglich festgelegten Betrag '.
               $rechnung
             )
           );
+          if (in_array($invoiceState['status'], ['', 'angelegt'], true)) {
+            $this->app->erp->markInvoicePaidOnRelease((int)$rechnung);
+          }
           $this->app->erp->RechnungProtokoll($rechnung, 'Rechnung freigegeben');
 
           $this->app->DB->Update(
