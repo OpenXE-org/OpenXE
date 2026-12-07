@@ -333,7 +333,7 @@ class Zahlungsverkehr {
 
                 // Toggle filters
                 $app->Tpl->Add('JQUERYREADY', "$('#offene').click( function() { fnFilterColumn1( 0 ); } );");
-                $app->Tpl->Add('JQUERYREADY', "$('#exportierte').click( function() { fnFilterColumn2( 0 ); } );");
+                $app->Tpl->Add('JQUERYREADY', "$('#ausgef\u{00FC}hrte').click( function() { fnFilterColumn2( 0 ); } );");
                 $app->Tpl->Add('JQUERYREADY', "$('#fehlgeschlagene').click( function() { fnFilterColumn3( 0 ); } );");
 
                 for ($r = 1;$r <= 3;$r++) {
@@ -365,7 +365,7 @@ class Zahlungsverkehr {
 
                 $more_data2 = $app->Secure->GetGET("more_data2");
                 if ($more_data2 == 1) {
-                    $statusfilter[] = 'exportiert';
+                    $statusfilter[] = 'ausgefuehrt';
                 }
                 else {
                 }
