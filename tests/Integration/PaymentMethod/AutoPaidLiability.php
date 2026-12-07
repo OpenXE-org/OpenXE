@@ -27,9 +27,9 @@ $db = new PDO(
 );
 $method = 'test' . bin2hex(random_bytes(5));
 $fixture = $db->prepare('INSERT INTO zahlungsweisen
-    (type,bezeichnung,aktiv,projekt,automatischbezahlt,automatischbezahltverbindlichkeit)
-    VALUES (?,?,1,0,?,?)');
-$fixture->execute([$method, $method, 1, 0]);
+    (type,bezeichnung,freitext,modul,einstellungen_json,aktiv,projekt,automatischbezahlt,automatischbezahltverbindlichkeit)
+    VALUES (?,?,?,?,?,1,0,?,?)');
+$fixture->execute([$method, $method, '', '', '{}', 1, 0]);
 $methodId = (int)$db->lastInsertId();
 $flags = $db->prepare('UPDATE zahlungsweisen SET automatischbezahltverbindlichkeit=? WHERE id=?');
 
