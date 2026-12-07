@@ -339,6 +339,10 @@ abstract class Versanddienstleister
       $json = $this->request->getJson();
       $ret = [];
       if ($json->submit == 'print') {
+        if ($this->app->erp->Firmendaten('dsgvoversandunternehmen') && isset($json->address)) {
+          $json->address->email = '';
+          $json->address->phone = '';
+        }
         $result = $this->CreateShipment($json);
         if ($result->Success) {
             if (empty($versandpaket)) {
