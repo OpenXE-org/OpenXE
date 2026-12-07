@@ -501,7 +501,7 @@ final class AmaInvoiceService
                 $order['projekt'] = $this->config['projectfba'];
             }
             if (!empty($this->config['paymentmethod'])) {
-                $order['versandart'] = $this->config['paymentmethod'];
+                $order['zahlungsweise'] = $this->config['paymentmethod'];
             }
             $this->app->DB->UpdateArr('auftrag', $orderId, 'id', $order, true);
             $this->db->perform(
