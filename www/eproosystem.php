@@ -492,16 +492,7 @@ class erpooSystem extends Application
 
       $naviHtml .= '</div>';
 
-    /** @var Dataprotection $obj */
-      $obj = $this->loadModule('dataprotection');
-      $showChat = $obj !== null
-      && method_exists($obj, 'isZenDeskActive')
-      && $obj->isZenDeskActive();
-
-      $possibleFixedItems = [];
-      if(!$showChat) {
-        $possibleFixedItems['Hilfe'] = 'id="showinlinehelplink"';
-      }
+      $possibleFixedItems = ['Hilfe' => 'id="showinlinehelplink"'];
 
       // Creates fixed bottom navigation items
 //      $possibleFixedItems['Datenschutz'] = 'index.php?module=dataprotection&action=list';
