@@ -67,7 +67,7 @@
                         <label for="dataprotection_zendesk">ZenDesk</label>
                     </td>
                     <td>
-                        {|Help-Desk Software|}
+                        {|Speichert die Zendesk-Freigabe. Die integrierte Hilfe ist bei beiden Einstellungen verfügbar.|}
                     </td>
                     <td>
                         <input type="checkbox"
