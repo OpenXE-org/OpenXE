@@ -13,7 +13,7 @@
         <fieldset class="moduleList">
             <legend>{|Auswahl|}</legend>
             <div id="searchdiv">
-                <label for="suche">{|Suche|}:</label> <input type="text" id="suche" />
+                <label for="createSearchInput">{|Suche|}:</label> <input type="text" id="createSearchInput" />
             </div>
             [MODULEINSTALLIERT]
         </fieldset>
