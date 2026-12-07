@@ -913,6 +913,20 @@ class Shopimporter_Woocommerce extends ShopimporterBase
         $commonProductAtts['categories'] = $chosenCats;
       }
 
+      // Brands
+      if (isset($tmp[$i]['marke'])) {
+        $allWooCommerceBrands = $this->client->get('products/brands', ['per_page' => '100']);
+        foreach ($allWooCommerceBrands as $k => $v) {
+            if ($v->name == $tmp[$i]['marke']) {
+                $commonProductAtts['brands'] = [['id' => $v->id]];
+                break;
+            }
+        }
+        if(empty($commonProductAtts['brands'])) {
+            $this->logger->error("WooCommerce Marke nicht gefunden: ".$tmp[$i]['marke']);
+        }
+      }
+
       if (!is_null($product_id)) {
         // Product exists - check if it's a variation or regular product
         $this->logger->debug("WooCommerce ImportSendList update product");
@@ -1208,7 +1222,7 @@ class Shopimporter_Woocommerce extends ShopimporterBase
             'cols' => 80,
             'rows' => 5,
             'bezeichnung' => '{|Artikeldaten Smarty-Template JSON|}:',
-            'info' => 'Beispiel:<br>{<br />&nbsp; &nbsp; "name_en": "{$artikel-&gt;hersteller} {$artikel-&gt;name_en}"<br />}',
+            'info' => 'Beispiel:<br>{<br />&nbsp; &nbsp; "name_en": "{$artikel-&gt;hersteller} {$artikel-&gt;name_en}"<br />&nbsp; &nbsp; "marke": "{$artikel-&gt;hersteller}"<br />}',
             'size' => 120,
         ],
         'metadatasmarty' => [
