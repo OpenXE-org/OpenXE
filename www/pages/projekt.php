@@ -1968,14 +1968,15 @@ class Projekt extends GenProjekt {
       {
         $spalte[$freifeldspalte[$i]][$i]['index'] = $i;
         $spalte[$freifeldspalte[$i]][$i]['sort'] = $freifeldsort[$i];
-        $sort[$freifeldspalte[$i]][$i] = $freifeldsort[$i];
       }
     }
-    $s = 1;
-//    array_multisort($sort[$s], SORT_ASC, $spalte[$s]);
+    $felder = $spalte[1] ?? [];
+    usort($felder, static function ($links, $rechts) {
+      return (int)$links['sort'] <=> (int)$rechts['sort'];
+    });
     $tmpi = 0;
     $output = '';
-    foreach($spalte[$s] as $k => $v)
+    foreach($felder as $v)
     {
       $tmpi++;
       $bez = $this->app->erp->Firmendaten('projektfreifeld'.$v['index']);
