@@ -43,8 +43,8 @@
 
     $('#autoalle').on('change',function(){
       var wert = $(this).prop('checked');
-      $('#versandpakete_list').find('input[type="checkbox"]').prop('checked',wert);
-      $('#versandpakete_list').find('input[type="checkbox"]').first().trigger('change');
+      $('#lieferung_versandpakete_list').find('input[type="checkbox"]').prop('checked',wert);
+      $('#lieferung_versandpakete_list').find('input[type="checkbox"]').first().trigger('change');
     });
 
 </script>
