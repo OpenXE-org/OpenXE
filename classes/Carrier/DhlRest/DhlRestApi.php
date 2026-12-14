@@ -24,6 +24,9 @@ class DhlRestApi
     private const SANDBOX_URL = 'https://api-sandbox.dhl.com/parcel/de/shipping/v2';
     private const PRODUCTION_URL = 'https://api-eu.dhl.com/parcel/de/shipping/v2';
 
+    /** Standard user group profile, "profile" is a mandatory attribute of POST /orders */
+    public const DEFAULT_PROFILE = 'STANDARD_GRUPPENPROFIL';
+
     private string $baseUrl;
 
     public function __construct(
@@ -40,9 +43,9 @@ class DhlRestApi
      *
      * @throws DhlRestApiException
      */
-    public function createShipment(array $shipmentData): array
+    public function createShipment(array $shipmentData, string $profile = self::DEFAULT_PROFILE): array
     {
-        return $this->request('POST', '/orders', ['shipments' => [$shipmentData]]);
+        return $this->request('POST', '/orders', ['profile' => $profile, 'shipments' => [$shipmentData]]);
     }
 
     /**
