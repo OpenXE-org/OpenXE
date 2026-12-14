@@ -116,6 +116,7 @@ class NetworkPrinter extends PrinterBase
                     'auto'   => 'Automatisch',
                     'tray-1' => 'Fach 1',
                     'tray-2' => 'Fach 2',
+                    'by-pass-tray' => 'Mehrzweckfach (Universalzufuhr)',
                     'manual' => 'Manuell',
                 ],
             ],
