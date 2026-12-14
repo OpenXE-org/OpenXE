@@ -20,6 +20,8 @@ class IppEncoder
     const TAG_INTEGER          = 0x21;
     const TAG_BOOLEAN          = 0x22;
     const TAG_ENUM             = 0x23;
+    const TAG_BEG_COLLECTION   = 0x34;
+    const TAG_END_COLLECTION   = 0x37;
     const TAG_TEXT_WITHOUT_LANG = 0x41;
     const TAG_NAME_WITHOUT_LANG = 0x42;
     const TAG_KEYWORD          = 0x44;
@@ -27,6 +29,7 @@ class IppEncoder
     const TAG_CHARSET          = 0x47;
     const TAG_NATURAL_LANG     = 0x48;
     const TAG_MIME_TYPE        = 0x49;
+    const TAG_MEMBER_NAME      = 0x4A;
 
     // IPP operations
     const OP_PRINT_JOB            = 0x0002;
@@ -93,14 +96,12 @@ class IppEncoder
             $body .= self::encodeAttribute(self::TAG_KEYWORD, 'print-color-mode', $colorMode);
         }
 
-        // media
-        if (!empty($options['media'])) {
-            $body .= self::encodeAttribute(self::TAG_KEYWORD, 'media', (string)$options['media']);
-        }
-
-        // tray -> media-source
+        // media / tray: media-source ist nur innerhalb von media-col gueltig (PWG 5100.3),
+        // und media darf nicht zusammen mit media-col gesendet werden
         if (!empty($options['tray'])) {
-            $body .= self::encodeAttribute(self::TAG_KEYWORD, 'media-source', (string)$options['tray']);
+            $body .= self::encodeMediaCol((string)$options['tray'], (string)($options['media'] ?? ''));
+        } elseif (!empty($options['media'])) {
+            $body .= self::encodeAttribute(self::TAG_KEYWORD, 'media', (string)$options['media']);
         }
 
         // staple -> finishings (enum)
@@ -120,6 +121,37 @@ class IppEncoder
         $body .= pack('C', self::TAG_END_ATTRS);
 
         return $body;
+    }
+
+    /**
+     * Kodiert Papierfach und Papierformat als media-col Collection (RFC 8010 Section 3.1.6).
+     *
+     * @param string $tray  media-source Keyword z.B. 'tray-1' oder 'by-pass-tray'
+     * @param string $media PWG-Formatname z.B. 'iso_a4_210x297mm' (leer = ohne Groesse)
+     *
+     * @return string
+     */
+    private static function encodeMediaCol(string $tray, string $media): string
+    {
+        $col = self::encodeAttribute(self::TAG_BEG_COLLECTION, 'media-col', '');
+
+        // Groesse steht am Ende des PWG-Namens, media-size erwartet 1/100 mm
+        if (preg_match('/_([0-9.]+)x([0-9.]+)(mm|in)$/', $media, $m)) {
+            $factor = $m[3] === 'in' ? 2540 : 100;
+            $col .= self::encodeAttribute(self::TAG_MEMBER_NAME, '', 'media-size');
+            $col .= self::encodeAttribute(self::TAG_BEG_COLLECTION, '', '');
+            $col .= self::encodeAttribute(self::TAG_MEMBER_NAME, '', 'x-dimension');
+            $col .= self::encodeIntegerAttribute('', (int)round((float)$m[1] * $factor));
+            $col .= self::encodeAttribute(self::TAG_MEMBER_NAME, '', 'y-dimension');
+            $col .= self::encodeIntegerAttribute('', (int)round((float)$m[2] * $factor));
+            $col .= self::encodeAttribute(self::TAG_END_COLLECTION, '', '');
+        }
+
+        $col .= self::encodeAttribute(self::TAG_MEMBER_NAME, '', 'media-source');
+        $col .= self::encodeAttribute(self::TAG_KEYWORD, '', $tray);
+        $col .= self::encodeAttribute(self::TAG_END_COLLECTION, '', '');
+
+        return $col;
     }
 
     /**
