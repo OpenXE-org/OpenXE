@@ -212,10 +212,12 @@ class Acl
             case 'konten':
             case 'artikel':
             case 'onlineshops':
-            case 'benutzer':
             case 'bestellung':
             case 'produktion':
               $ret = $this->app->erp->UserProjektRecht($this->app->DB->Select("SELECT projekt FROM $module WHERE id = '$id'"));
+            break;
+            case 'benutzer':
+              $ret = $this->app->erp->UserProjektRecht($this->app->DB->Select("SELECT projekt FROM `user` WHERE id = '$id'"));
             break;
             case 'adresse':
               $ret = $this->app->erp->UserProjektRecht($this->app->DB->Select("SELECT projekt FROM $module WHERE id = '$id'")) || ($this->app->erp->ModulVorhanden('vertriebscockpit') && $this->app->DB->Select("SELECT id FROM adresse WHERE id = '$id' AND vertrieb = '".$this->app->User->GetAdresse()."' LIMIT 1") > 0);
