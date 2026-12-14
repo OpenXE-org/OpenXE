@@ -245,6 +245,57 @@ class NetworkPrinter extends PrinterBase
     }
 
     /**
+     * Zeitpunkt, seit dem ein Label des aktuellen Benutzers auf ein zweites wartet.
+     *
+     * @return int|null Unix-Timestamp oder null wenn kein Label wartet
+     */
+    public function getPendingLabelSince(): ?int
+    {
+        $settings = $this->getResolvedSettings();
+        if (empty($settings['batch_2up'])) {
+            return null;
+        }
+        return $this->createBatcher($settings)->getPendingSince();
+    }
+
+    /**
+     * Druckt das wartende Label des aktuellen Benutzers allein auf ein A4-Blatt.
+     * Bei einem Fehler bleibt das Label in der Warteschlange.
+     *
+     * @return bool true bei Erfolg, false wenn kein Label wartet oder der Druck fehlschlaegt
+     */
+    public function printPendingLabel(): bool
+    {
+        $file = null;
+        try {
+            $settings = $this->getResolvedSettings();
+            $this->validateSettings($settings);
+
+            $batcher = $this->createBatcher($settings);
+            $file = $batcher->createPendingSingle();
+            if ($file === null) {
+                return false;
+            }
+
+            $this->createDriver($settings)->send(
+                $this->loadDocumentData($file),
+                $this->buildPrintOptions($settings, 1)
+            );
+            $batcher->clearQueue();
+
+            return true;
+
+        } catch (\Exception $e) {
+            return false;
+
+        } finally {
+            if ($file !== null && is_file($file)) {
+                @unlink($file);
+            }
+        }
+    }
+
+    /**
      * Fragt den aktuellen Druckerstatus ab.
      *
      * @return array|null Status-Array oder null bei fehlender Konfiguration
@@ -485,6 +536,18 @@ class NetworkPrinter extends PrinterBase
      */
     private function processBatch(string $pdfPath, array $settings): ?string
     {
+        return $this->createBatcher($settings)->process($pdfPath);
+    }
+
+    /**
+     * Erzeugt den PdfBatcher fuer diesen Drucker und den aktuellen Benutzer.
+     *
+     * @param array $settings
+     *
+     * @return PdfBatcher
+     */
+    private function createBatcher(array $settings): PdfBatcher
+    {
         $timeout = (int)($settings['batch_timeout'] ?? 30);
         if ($timeout < 1) {
             $timeout = 30;
@@ -501,7 +564,7 @@ class NetworkPrinter extends PrinterBase
         $batcher = new PdfBatcher($queueDir, (int)$this->id, $userId, $timeout);
         $batcher->setRotation($rotation);
 
-        return $batcher->process($pdfPath);
+        return $batcher;
     }
 
     /**

@@ -155,6 +155,33 @@ class PdfBatcher
     }
 
     /**
+     * Zeitpunkt, seit dem ein Label des aktuellen Drucker+User wartet.
+     *
+     * @return int|null Unix-Timestamp oder null wenn kein Label wartet
+     */
+    public function getPendingSince(): ?int
+    {
+        if (!is_file($this->getPendingFile()) || !is_file($this->getTimestampFile())) {
+            return null;
+        }
+        return (int)@file_get_contents($this->getTimestampFile());
+    }
+
+    /**
+     * Erzeugt das A4-PDF fuer das wartende Label. Die Queue bleibt bestehen und
+     * muss nach erfolgreichem Druck per clearQueue() geleert werden.
+     *
+     * @return string|null Pfad zum A4-PDF oder null wenn kein Label wartet
+     */
+    public function createPendingSingle(): ?string
+    {
+        if ($this->getPendingSince() === null) {
+            return null;
+        }
+        return $this->combineSingleLabel($this->getPendingFile());
+    }
+
+    /**
      * Leert die Queue fuer den aktuellen Drucker+User.
      */
     public function clearQueue(): void
