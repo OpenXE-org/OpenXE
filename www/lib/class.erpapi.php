@@ -23618,15 +23618,15 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
         $xmlrechnung = $this->app->DB->Select("SELECT xmlrechnung FROM rechnung WHERE id ='".$id."' LIMIT 1");
         if ($xmlrechnung) {
             $xmlrechnungresult = $this->app->erp->GetXMLRechnung($id);
-            if (is_array($xmlrechnungresult) && !empty($xmlrechnungresult['success'])) {
+            if (!empty($xmlrechnungresult['success'])) {
                 $tmpfile = $xmlrechnungresult['xml'];
             } else {
-                $belegnr = is_array($xmlrechnungresult) ? trim((string)($xmlrechnungresult['belegnr'] ?? '')) : '';
+                $belegnr = trim($xmlrechnungresult['belegnr'] ?? '');
                 if ($belegnr === '') {
-                    $belegnr = trim((string)$this->app->DB->Select("SELECT belegnr FROM rechnung WHERE id = '".(int)$id."' LIMIT 1"));
+                    $belegnr = trim($this->app->DB->Select("SELECT belegnr FROM rechnung WHERE id = '".(int)$id."' LIMIT 1"));
                 }
                 $label = $belegnr !== '' ? ('Rechnung '.$belegnr) : ('Rechnung #'.(int)$id);
-                $details = (is_array($xmlrechnungresult) && !empty($xmlrechnungresult['errors']) && is_array($xmlrechnungresult['errors']))
+                $details = !empty($xmlrechnungresult['errors'])
                     ? implode('; ', $xmlrechnungresult['errors'])
                     : 'Unbekannter Fehler bei der XML-Erzeugung.';
                 throw new exception('XML-Rechnung fehlgeschlagen ('.$label.'): '.$details);

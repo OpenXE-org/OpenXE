@@ -245,12 +245,12 @@ class Rechnung extends GenRechnung
                 );
             }
         } else {
-            $belegnr = trim((string)($result['belegnr'] ?? ''));
+            $belegnr = trim($result['belegnr'] ?? '');
             if ($belegnr === '') {
-                $belegnr = trim((string)$this->app->DB->Select("SELECT belegnr FROM rechnung WHERE id = '".(int)$id."' LIMIT 1"));
+                $belegnr = trim($this->app->DB->Select("SELECT belegnr FROM rechnung WHERE id = '".(int)$id."' LIMIT 1"));
             }
             $label = $belegnr !== '' ? ('Rechnung '.$belegnr) : ('Rechnung #'.(int)$id);
-            $details = (!empty($result['errors']) && is_array($result['errors']))
+            $details = !empty($result['errors'])
                 ? implode('; ', $result['errors'])
                 : 'Unbekannter Fehler bei der XML-Erzeugung.';
             throw new Exception('XML-Rechnung fehlgeschlagen ('.$label.'): '.$details);
@@ -2365,12 +2365,9 @@ class Rechnung extends GenRechnung
               }
             }
             if (!empty($batchMailErrors)) {
-              $errorItems = array_map(
-                static function (string $msg): string {
-                  return '<li>' . htmlspecialchars($msg, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';
-                },
-                $batchMailErrors
-              );
+              $errorItems = array_map(function ($msg) {
+                return '<li>' . htmlspecialchars($msg, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';
+              }, $batchMailErrors);
               $this->app->Tpl->Add(
                 'MESSAGE',
                 '<div class="error">Einzelne Rechnungen konnten im Sammelversand nicht verarbeitet werden:<ul>'
@@ -2408,12 +2405,9 @@ class Rechnung extends GenRechnung
               }
             }
             if (!empty($batchClosedErrors)) {
-              $errorItems = array_map(
-                static function (string $msg): string {
-                  return '<li>' . htmlspecialchars($msg, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';
-                },
-                $batchClosedErrors
-              );
+              $errorItems = array_map(function ($msg) {
+                return '<li>' . htmlspecialchars($msg, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';
+              }, $batchClosedErrors);
               $this->app->Tpl->Add(
                 'MESSAGE',
                 '<div class="error">Einzelne Rechnungen konnten nicht archiviert werden:<ul>'

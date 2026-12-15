@@ -351,11 +351,10 @@ class Konten {
     */
 
     function getPaymentAccount($id) {
-        $id = (int)$id;
-        if ($id <= 0) {
+        if (empty($id)) {
             return [];
         }
-        $data = $this->app->DB->SelectRow("SELECT * FROM konten WHERE id = " . $id);
+        $data = $this->app->DB->SelectRow("SELECT * FROM konten WHERE id = " . (int)$id);
         if (empty($data)) {
             return [];
         }
