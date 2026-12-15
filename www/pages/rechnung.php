@@ -2358,15 +2358,11 @@ class Rechnung extends GenRechnung
               }
             }
             if (!empty($batchMailErrors)) {
-              $errorItems = array_map(function ($msg) {
-                return '<li>' . htmlspecialchars($msg, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';
-              }, $batchMailErrors);
-              $this->app->Tpl->Add(
-                'MESSAGE',
-                '<div class="error">Einzelne Rechnungen konnten im Sammelversand nicht verarbeitet werden:<ul>'
-                . implode('', $errorItems)
-                . '</ul></div>'
-              );
+              $errorHtml = '';
+              foreach ($batchMailErrors as $msg) {
+                $errorHtml .= '<li>' . htmlspecialchars($msg, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';
+              }
+              $this->app->Tpl->Add('MESSAGE', '<div class="error">Einzelne Rechnungen konnten im Sammelversand nicht verarbeitet werden:<ul>' . $errorHtml . '</ul></div>');
             }
           break;
           case 'versendet':
@@ -2398,15 +2394,11 @@ class Rechnung extends GenRechnung
               }
             }
             if (!empty($batchClosedErrors)) {
-              $errorItems = array_map(function ($msg) {
-                return '<li>' . htmlspecialchars($msg, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';
-              }, $batchClosedErrors);
-              $this->app->Tpl->Add(
-                'MESSAGE',
-                '<div class="error">Einzelne Rechnungen konnten nicht archiviert werden:<ul>'
-                . implode('', $errorItems)
-                . '</ul></div>'
-              );
+              $errorHtml = '';
+              foreach ($batchClosedErrors as $msg) {
+                $errorHtml .= '<li>' . htmlspecialchars($msg, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';
+              }
+              $this->app->Tpl->Add('MESSAGE', '<div class="error">Einzelne Rechnungen konnten nicht archiviert werden:<ul>' . $errorHtml . '</ul></div>');
             }
           break;
           case 'drucken':

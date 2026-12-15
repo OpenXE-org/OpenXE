@@ -4,6 +4,7 @@ namespace Xentral\Components\Document;
 
 use Exception;
 use Xentral\Modules\PaymentMethod\Data\PaymentMethodData;
+use Xentral\Modules\PaymentMethod\Exception\PaymentMethodNotFoundException;
 
 /**
  * Standardized Document Data and Calculation Service.
@@ -222,7 +223,7 @@ class DocumentDataService
             try {
                 $paymentMethodService = $this->app->Container->get('PaymentMethodService');
                 $zahlungsweiseData = $paymentMethodService->getFromShortname($zahlungsweise);
-            } catch (\Exception $e) {
+            } catch (PaymentMethodNotFoundException $e) {
                 $zahlungsweiseData = null;
             }
         }
@@ -251,8 +252,14 @@ class DocumentDataService
         }
 
         // 5. Fetch positions via standardized query across all document types
+        $parentArticleSelect = '';
+        $parentArticleJoin = '';
+        if ($doctype === 'rechnung' || $doctype === 'gutschrift' || $doctype === 'proformarechnung') {
+            $parentArticleSelect = ', pa.keineeinzelartikelanzeigen AS parent_keineeinzelartikelanzeigen';
+            $parentArticleJoin = ' LEFT JOIN `artikel` pa ON pa.id = p.explodiert_parent_artikel';
+        }
         $positions = $this->app->DB->SelectArr(
-            "SELECT p.*, a.nummer AS artikelnummer, a.ean, a.herstellernummer, a.hersteller, a.keineeinzelartikelanzeigen, IFNULL(NULLIF(p.einheit, ''), a.einheit) AS einheit FROM `{$positionsTable}` p LEFT JOIN `artikel` a ON a.id = p.artikel WHERE p.`{$parentField}` = " . (int)$id . " ORDER BY p.sort ASC, p.id ASC"
+            "SELECT p.*, a.nummer AS artikelnummer, a.ean, a.herstellernummer, a.hersteller, a.keineeinzelartikelanzeigen{$parentArticleSelect}, IFNULL(NULLIF(p.einheit, ''), a.einheit) AS einheit FROM `{$positionsTable}` p LEFT JOIN `artikel` a ON a.id = p.artikel{$parentArticleJoin} WHERE p.`{$parentField}` = " . (int)$id . " ORDER BY p.sort ASC, p.id ASC"
         ) ?: [];
         if (empty($positions)) {
             $positions = $this->app->DB->SelectArr(
@@ -359,11 +366,6 @@ class DocumentDataService
             // Retain precision for unit price (up to 4 decimals allowed by EN 16931)
             $netPriceUnitRounded = round($netPriceUnit, 4);
 
-            $hasDbLineNet = isset($pos['umsatz_netto_gesamt'])
-                && $pos['umsatz_netto_gesamt'] !== ''
-                && $pos['umsatz_netto_gesamt'] !== null
-                && (float)$pos['umsatz_netto_gesamt'] != 0.0;
-
             $rabattAusweisen = false;
             $rabattProzentAusweisen = false;
             $rabattIstZuschlag = false;
@@ -371,20 +373,14 @@ class DocumentDataService
             $rabattBasis = 0.0;
             $rabattBetrag = 0.0;
 
-            // Determine authoritative line net amount (BT-131):
-            // - Preserve DB umsatz_netto_gesamt when present so XML matches PDF/DB exactly.
-            // - Otherwise compute round(quantity * netPriceUnitRounded, 2) identically to base OpenXE
-            //   (e.g. 1 * 0.75 with 10% discount = 0.68, not 0.67 from pre-rounding the discount amount).
-            if ($hasDbLineNet) {
-                $lineNetAmount = round((float)$pos['umsatz_netto_gesamt'], 2);
+            // Line net amount (BT-131): preserve stored DB amount if present, otherwise calculate from unit price
+            if (!empty($pos['umsatz_netto_gesamt']) && $pos['umsatz_netto_gesamt'] != 0) {
+                $lineNetAmount = round($pos['umsatz_netto_gesamt'], 2);
             } else {
                 $lineNetAmount = round($menge * $netPriceUnitRounded, 2);
             }
 
-            // Emit line-level AllowanceCharge (BG-27/BG-28) only when quantity > 0 and unit price > 0
-            // so BaseAmount and Amount are strictly positive (EN 16931 / PEPPOL-EN16931-R040/R041/R120).
-            // Derive the allowance/charge amount directly as the difference to rabattBasis so both
-            // DB-stored and calculated lines satisfy R120 without altering lineNetAmount.
+            // Line allowance/charge (BG-27/BG-28) for positive quantity and price
             if ($rabatt != 0.0 && $menge > 0.0 && $rawPrice > 0.0) {
                 $rabattBasis = round($menge * $rawPriceRounded, 2);
                 $rabattProzent = round(abs($rabatt), 2);
@@ -395,19 +391,12 @@ class DocumentDataService
                 if ($diff > 0.0) {
                     $rabattBetrag = $diff;
                     $rabattAusweisen = true;
-                    // Only emit MultiplierFactorNumeric + BaseAmount if Amount matches BaseAmount * Percent / 100
-                    // (PEPPOL-EN16931-R040/R041). When rounding causes a 1-cent difference (e.g. 1 * 0.75 - 10% -> 0.68,
-                    // allowance 0.07 vs 0.08, or unit-price rounding 100 * 1.05 - 10% -> 95.00), omit Percent/BaseAmount
-                    // so both R040/R041 and R120 stay strictly valid.
                     $expectedFromPercent = round($rabattBasis * ($rabattProzent / 100.0), 2);
                     $rabattProzentAusweisen = (abs($rabattBetrag - $expectedFromPercent) < 0.005);
                 }
             }
 
-            // BT-146: When BG-27/BG-28 AllowanceCharge is emitted, PriceAmount MUST be the un-discounted unit price
-            // so PEPPOL-EN16931-R120 holds: LineExtensionAmount == Quantity * PriceAmount - Allowance + Charge.
-            // When no AllowanceCharge is emitted (e.g. preisberechnung=3 rounded 100 * 0.01 - 5% -> 1.00 so diff == 0.00),
-            // ensure PriceAmount reproduces lineNetAmount (prefer netPriceUnitRounded, else rawPriceRounded, else derived unit price).
+            // BT-146 unit price matching lineNetAmount (PEPPOL-EN16931-R120)
             if ($rabattAusweisen) {
                 $xmlPriceAmount = $rawPriceRounded;
             } else {
@@ -731,56 +720,27 @@ class DocumentDataService
 
     /**
      * Prepare calculated document data for electronic invoice XML output (EN 16931 / XRechnung).
-     *
-     * - Removes optional / nicht_einrechnen lines and hidden 0-EUR PDF/BOM sub-items.
-     * - Removes orphaned 0-EUR tax groups that no longer match any visible line.
-     * - Trims whitespace including U+00A0 (&nbsp;) on XML text fields.
      */
-    public function prepareElectronicInvoiceData(array $belegData): array
+    public function prepareElectronicInvoiceData($belegData)
     {
-        // 1. Filter excluded/optional and hidden zero-amount positions
+        // Filter excluded/optional and hidden zero-amount positions
         $visiblePositions = [];
-        $nonExcludedPositions = [];
         $hiddenArticleIds = [];
-        $hideSubItemsMap = [];
-        $missingParentIds = [];
-
-        foreach ($belegData['positionen'] as $pos) {
-            $artikelId = (int)$pos['artikel'];
-            if ($artikelId > 0) {
-                $hideSubItemsMap[$artikelId] = !empty($pos['keineeinzelartikelanzeigen']);
-            }
-        }
-        foreach ($belegData['positionen'] as $pos) {
-            $parentArtikel = (int)$pos['explodiert_parent_artikel'];
-            if ($parentArtikel > 0 && !isset($hideSubItemsMap[$parentArtikel])) {
-                $missingParentIds[$parentArtikel] = $parentArtikel;
-            }
-        }
-
-        if (!empty($missingParentIds)) {
-            $rows = $this->app->DB->SelectArr(
-                'SELECT id, keineeinzelartikelanzeigen FROM artikel WHERE id IN (' . implode(',', $missingParentIds) . ')'
-            );
-            foreach ($rows as $row) {
-                $hideSubItemsMap[(int)$row['id']] = !empty($row['keineeinzelartikelanzeigen']);
-            }
-        }
 
         foreach ($belegData['positionen'] as $pos) {
             if (!empty($pos['optional']) || !empty($pos['nicht_einrechnen'])) {
                 continue;
             }
-            $nonExcludedPositions[] = $pos;
 
             $hide = !empty($pos['ausblenden_im_pdf']);
-            $parentArtikel = (int)$pos['explodiert_parent_artikel'];
-            if ($parentArtikel > 0 && (!empty($hideSubItemsMap[$parentArtikel]) || in_array($parentArtikel, $hiddenArticleIds, true))) {
+            $parentArtikel = $pos['explodiert_parent_artikel'];
+            if ($parentArtikel > 0 && (!empty($pos['parent_keineeinzelartikelanzeigen']) || in_array($parentArtikel, $hiddenArticleIds))) {
                 $hide = true;
-                $artikelId = (int)$pos['artikel'];
-                if ($artikelId > 0) {
-                    $hiddenArticleIds[] = $artikelId;
+                if ($pos['artikel'] > 0) {
+                    $hiddenArticleIds[] = $pos['artikel'];
                 }
+            } elseif (!empty($pos['keineeinzelartikelanzeigen']) && $pos['artikel'] > 0) {
+                $hiddenArticleIds[] = $pos['artikel'];
             }
 
             if (!$hide || round($pos['umsatz_netto_gesamt'], 2) != 0.0) {
@@ -788,29 +748,24 @@ class DocumentDataService
             }
         }
 
-        $belegData['positionen'] = !empty($visiblePositions) ? $visiblePositions : $nonExcludedPositions;
+        $belegData['positionen'] = $visiblePositions;
 
-        // 2. Prune orphaned 0.00 tax groups that no longer match any visible position (BR-S-08)
-        if (!empty($belegData['positionen'])) {
-            $activeTaxKeys = [];
-            foreach ($belegData['positionen'] as $pos) {
-                $activeTaxKeys[sprintf('%s_%.2f', $pos['steuer_kategorie'], $pos['steuersatz'])] = true;
-            }
-
-            $filteredTaxes = [];
-            foreach ($belegData['steuern'] as $taxGroup) {
-                $key = sprintf('%s_%.2f', $taxGroup['kategorie'], $taxGroup['prozent']);
-                if (isset($activeTaxKeys[$key]) || $taxGroup['umsatz_netto'] != 0.0 || $taxGroup['steuer_betrag'] != 0.0) {
-                    $filteredTaxes[] = $taxGroup;
-                }
-            }
-
-            if (!empty($filteredTaxes)) {
-                $belegData['steuern'] = $filteredTaxes;
-            }
+        // Prune orphaned 0.00 tax groups (BR-S-08)
+        $activeTaxKeys = [];
+        foreach ($belegData['positionen'] as $pos) {
+            $activeTaxKeys[sprintf('%s_%.2f', $pos['steuer_kategorie'], $pos['steuersatz'])] = true;
         }
 
-        // 3. Trim whitespace including U+00A0 (&nbsp;) to prevent empty XML nodes (PEPPOL-EN16931-R008)
+        $filteredTaxes = [];
+        foreach ($belegData['steuern'] as $taxGroup) {
+            $key = sprintf('%s_%.2f', $taxGroup['kategorie'], $taxGroup['prozent']);
+            if (isset($activeTaxKeys[$key]) || $taxGroup['umsatz_netto'] != 0.0 || $taxGroup['steuer_betrag'] != 0.0) {
+                $filteredTaxes[] = $taxGroup;
+            }
+        }
+        $belegData['steuern'] = $filteredTaxes;
+
+        // Trim whitespace including U+00A0 (&nbsp;) to prevent empty XML nodes (PEPPOL-EN16931-R008)
         foreach ($belegData['positionen'] as $key => $pos) {
             $this->trimFields($belegData['positionen'][$key], ['beschreibung', 'bezeichnung', 'nummer', 'ean']);
         }
@@ -836,7 +791,7 @@ class DocumentDataService
         return $belegData;
     }
 
-    protected function trimFields(array &$target, array $fields): void
+    protected function trimFields(&$target, $fields)
     {
         foreach ($fields as $field) {
             if (isset($target[$field])) {
@@ -845,7 +800,7 @@ class DocumentDataService
         }
     }
 
-    protected function isCreditTransferPaymentCode($paymentCode): bool
+    protected function isCreditTransferPaymentCode($paymentCode)
     {
         if (empty($paymentCode)) {
             return false;
