@@ -23618,18 +23618,10 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
         $xmlrechnung = $this->app->DB->Select("SELECT xmlrechnung FROM rechnung WHERE id ='".$id."' LIMIT 1");
         if ($xmlrechnung) {
             $xmlrechnungresult = $this->app->erp->GetXMLRechnung($id);
-            if (!empty($xmlrechnungresult['success'])) {
+            if ($xmlrechnungresult['success']) {
                 $tmpfile = $xmlrechnungresult['xml'];
             } else {
-                $belegnr = trim($xmlrechnungresult['belegnr'] ?? '');
-                if ($belegnr === '') {
-                    $belegnr = trim($this->app->DB->Select("SELECT belegnr FROM rechnung WHERE id = '".(int)$id."' LIMIT 1"));
-                }
-                $label = $belegnr !== '' ? ('Rechnung '.$belegnr) : ('Rechnung #'.(int)$id);
-                $details = !empty($xmlrechnungresult['errors'])
-                    ? implode('; ', $xmlrechnungresult['errors'])
-                    : 'Unbekannter Fehler bei der XML-Erzeugung.';
-                throw new exception('XML-Rechnung fehlgeschlagen ('.$label.'): '.$details);
+                throw new exception('XML-Rechnung fehlgeschlagen (Rechnung ' . $xmlrechnungresult['belegnr'] . '): ' . implode('; ', $xmlrechnungresult['errors']));
             }
         } else {
             $this->app->erp->BriefpapierHintergrunddisable = !$this->app->erp->BriefpapierHintergrunddisable;

@@ -245,15 +245,7 @@ class Rechnung extends GenRechnung
                 );
             }
         } else {
-            $belegnr = trim($result['belegnr'] ?? '');
-            if ($belegnr === '') {
-                $belegnr = trim($this->app->DB->Select("SELECT belegnr FROM rechnung WHERE id = '".(int)$id."' LIMIT 1"));
-            }
-            $label = $belegnr !== '' ? ('Rechnung '.$belegnr) : ('Rechnung #'.(int)$id);
-            $details = !empty($result['errors'])
-                ? implode('; ', $result['errors'])
-                : 'Unbekannter Fehler bei der XML-Erzeugung.';
-            throw new Exception('XML-Rechnung fehlgeschlagen ('.$label.'): '.$details);
+            throw new Exception('XML-Rechnung fehlgeschlagen (Rechnung ' . $result['belegnr'] . '): ' . implode('; ', $result['errors']));
         }
 
         $this->app->DB->Update("UPDATE rechnung SET schreibschutz='1', zuarchivieren = '0' WHERE id='$id'");
@@ -1344,7 +1336,8 @@ class Rechnung extends GenRechnung
   }
 
   function RechnungSmarty($id = null, $json = false, $returnvalue = false) {
-        $result = array('success' => true);
+        $result = array('success' => true, 'errors' => array());
+        $output = '';
 
         if ($id === null) {
             $id = $this->app->Secure->GetGET('id');
@@ -1391,9 +1384,9 @@ class Rechnung extends GenRechnung
 
         if ($returnvalue) {
             $result['title'] = 'Rechnung '.$belegdata['kopf']['belegnr'];
-            $result['belegnr'] = (string)($belegdata['kopf']['belegnr'] ?? '');
+            $result['belegnr'] = $belegdata['kopf']['belegnr'];
             $result['filename'] = $filename;
-            $result['xml'] = $output ?? '';
+            $result['xml'] = $output;
             return($result);
         } else if ($result['success']) {
             foreach ($headers as $header) {
