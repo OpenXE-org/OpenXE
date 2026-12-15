@@ -8566,12 +8566,12 @@ a.land as land, p.abkuerzung as projekt, a.zahlungsweise as zahlungsweise,
               IF(
                 a.internebemerkung='',
                 '',
-                ' <font color=red><strong>*</strong></font>',
-                IF(
-                  a.freitext='',
-                  '',
-                  ' <font color=blue><strong>*</strong></font>'
-                )
+                ' <font color=red><strong>*</strong></font>'
+              ),
+              IF(
+                a.freitext='',
+                '',
+                ' <font color=blue><strong>*</strong></font>'
               ),
               IF(
                 a.abweichendelieferadresse = 1,
