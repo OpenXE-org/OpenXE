@@ -210,24 +210,6 @@
 {/if}
         <cbc:InvoicedQuantity unitCode="{$position.unit_code|default:'C62'}">{$position.menge}</cbc:InvoicedQuantity>
         <cbc:LineExtensionAmount currencyID="{$rechnung.kopf.waehrung}">{$position.umsatz_netto_gesamt|string_format:"%.2f"}</cbc:LineExtensionAmount>
-{if !empty($position.rabatt_ausweisen)}
-        <cac:AllowanceCharge>
-            <cbc:ChargeIndicator>{if !empty($position.rabatt_ist_zuschlag)}true{else}false{/if}</cbc:ChargeIndicator>
-{if empty($position.rabatt_ist_zuschlag)}
-            <cbc:AllowanceChargeReasonCode>95</cbc:AllowanceChargeReasonCode>
-            <cbc:AllowanceChargeReason>Rabatt</cbc:AllowanceChargeReason>
-{else}
-            <cbc:AllowanceChargeReason>Zuschlag</cbc:AllowanceChargeReason>
-{/if}
-{if !empty($position.rabatt_prozent_ausweisen)}
-            <cbc:MultiplierFactorNumeric>{$position.rabatt_prozent|string_format:"%.2f"}</cbc:MultiplierFactorNumeric>
-{/if}
-            <cbc:Amount currencyID="{$rechnung.kopf.waehrung}">{$position.rabatt_betrag|string_format:"%.2f"}</cbc:Amount>
-{if !empty($position.rabatt_prozent_ausweisen)}
-            <cbc:BaseAmount currencyID="{$rechnung.kopf.waehrung}">{$position.rabatt_basis|string_format:"%.2f"}</cbc:BaseAmount>
-{/if}
-        </cac:AllowanceCharge>
-{/if}
         <cac:Item>
 {if !empty($position.beschreibung)}
             <cbc:Description><![CDATA[{$position.beschreibung}]]></cbc:Description>
@@ -252,7 +234,14 @@
             </cac:ClassifiedTaxCategory>
         </cac:Item>
         <cac:Price>
-            <cbc:PriceAmount currencyID="{$rechnung.kopf.waehrung}">{$position.xml_price_amount|string_format:"%.4f"}</cbc:PriceAmount>
+            <cbc:PriceAmount currencyID="{$rechnung.kopf.waehrung}">{$position.preis|string_format:"%.4f"}</cbc:PriceAmount>
+{if !empty($position.rabatt_ausweisen)}
+            <cac:AllowanceCharge>
+                <cbc:ChargeIndicator>false</cbc:ChargeIndicator>
+                <cbc:Amount currencyID="{$rechnung.kopf.waehrung}">{$position.preis_rabatt|string_format:"%.2f"}</cbc:Amount>
+                <cbc:BaseAmount currencyID="{$rechnung.kopf.waehrung}">{$position.preis_basis|string_format:"%.2f"}</cbc:BaseAmount>
+            </cac:AllowanceCharge>
+{/if}
         </cac:Price>
     </cac:InvoiceLine>
 {/foreach}

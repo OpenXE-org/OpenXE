@@ -349,52 +349,19 @@ class DocumentDataService
                 $rabattused = true;
                 $netPriceUnit = $rawPrice * (1.0 - ($rabatt / 100.0));
             }
-            // Retain precision for unit price (up to 4 decimals allowed by EN 16931)
-            $netPriceUnitRounded = round($netPriceUnit, 4);
+            $netPriceUnitRounded = round($netPriceUnit, 2);
 
-            $rabattAusweisen = false;
-            $rabattProzentAusweisen = false;
-            $rabattIstZuschlag = false;
-            $rabattProzent = 0.0;
-            $rabattBasis = 0.0;
-            $rabattBetrag = 0.0;
-
-            // Line net amount (BT-131): preserve stored DB amount if present, otherwise calculate from unit price
-            if (!empty($pos['umsatz_netto_gesamt']) && $pos['umsatz_netto_gesamt'] != 0) {
-                $lineNetAmount = round($pos['umsatz_netto_gesamt'], 2);
-            } else {
-                $lineNetAmount = round($menge * $netPriceUnitRounded, 2);
-            }
-
-            // Line allowance/charge (BG-27/BG-28) for positive quantity and price
-            if ($rabatt != 0.0 && $menge > 0.0 && $rawPrice > 0.0) {
-                $rabattBasis = round($menge * $rawPriceRounded, 2);
-                $rabattProzent = round(abs($rabatt), 2);
-                $rabattIstZuschlag = ($rabatt < 0.0);
-                $diff = $rabattIstZuschlag
-                    ? round($lineNetAmount - $rabattBasis, 2)
-                    : round($rabattBasis - $lineNetAmount, 2);
-                if ($diff > 0.0) {
-                    $rabattBetrag = $diff;
-                    $rabattAusweisen = true;
-                    $expectedFromPercent = round($rabattBasis * ($rabattProzent / 100.0), 2);
-                    $rabattProzentAusweisen = (abs($rabattBetrag - $expectedFromPercent) < 0.005);
-                }
-            }
+            $lineNetAmount = round($menge * $netPriceUnitRounded, 2);
 
             // BT-146 unit price matching lineNetAmount (PEPPOL-EN16931-R120)
-            if ($rabattAusweisen) {
-                $xmlPriceAmount = $rawPriceRounded;
-            } else {
-                $xmlPriceAmount = $netPriceUnitRounded;
-                if ($menge > 0.0 && abs(round($menge * $xmlPriceAmount, 2) - $lineNetAmount) >= 0.005) {
-                    if (abs(round($menge * $rawPriceRounded, 2) - $lineNetAmount) < 0.005) {
-                        $xmlPriceAmount = $rawPriceRounded;
-                    } else {
-                        $derivedUnitPrice = round($lineNetAmount / $menge, 4);
-                        if ($derivedUnitPrice >= 0.0 && abs(round($menge * $derivedUnitPrice, 2) - $lineNetAmount) < 0.005) {
-                            $xmlPriceAmount = $derivedUnitPrice;
-                        }
+            $xmlPriceAmount = $netPriceUnitRounded;
+            if ($menge > 0.0 && abs(round($menge * $xmlPriceAmount, 2) - $lineNetAmount) >= 0.005) {
+                if (abs(round($menge * $rawPriceRounded, 2) - $lineNetAmount) < 0.005) {
+                    $xmlPriceAmount = $rawPriceRounded;
+                } else {
+                    $derivedUnitPrice = round($lineNetAmount / $menge, 4);
+                    if ($derivedUnitPrice >= 0.0 && abs(round($menge * $derivedUnitPrice, 2) - $lineNetAmount) < 0.005) {
+                        $xmlPriceAmount = $derivedUnitPrice;
                     }
                 }
             }
@@ -409,13 +376,10 @@ class DocumentDataService
             $pos['erloes'] = $erloes ?: ($pos['erloese'] ?? '');
             $pos['unit_code'] = $this->determineUnitCode((string)($pos['einheit'] ?? ''));
             $pos['umsatz_netto_einzeln'] = $netPriceUnitRounded;
-            $pos['xml_price_amount'] = $xmlPriceAmount;
-            $pos['rabatt_ausweisen'] = $rabattAusweisen;
-            $pos['rabatt_prozent_ausweisen'] = $rabattProzentAusweisen;
-            $pos['rabatt_ist_zuschlag'] = $rabattIstZuschlag;
-            $pos['rabatt_prozent'] = $rabattProzent;
-            $pos['rabatt_basis'] = $rabattBasis;
-            $pos['rabatt_betrag'] = $rabattBetrag;
+            $pos['rabatt_ausweisen'] = ($rabatt > 0);
+            $pos['preis_basis'] = $rawPriceRounded;
+            $pos['preis_rabatt'] = $rawPriceRounded-round($netPriceUnitRounded,2);
+            $pos['preis'] = $xmlPriceAmount;
             $pos['umsatz_netto_gesamt'] = $lineNetAmount;
             $pos['umsatz_brutto_gesamt'] = $lineGrossAmount;
             $pos['steuerbetrag'] = $lineTaxAmount;
@@ -839,12 +803,7 @@ class DocumentDataService
         } else {
             // PEPPOL-EN16931-R120: Verify every XML line matches Quantity * PriceAmount - Allowance + Charge
             foreach ($belegData['positionen'] as $idx => $pos) {
-                $expected = round($pos['menge'] * $pos['xml_price_amount'], 2);
-                if ($pos['rabatt_ausweisen']) {
-                    $expected = $pos['rabatt_ist_zuschlag']
-                        ? round($expected + $pos['rabatt_betrag'], 2)
-                        : round($expected - $pos['rabatt_betrag'], 2);
-                }
+                $expected = round($pos['menge'] * $pos['preis'], 2);
                 if (abs($expected - $pos['umsatz_netto_gesamt']) >= 0.005) {
                     $errors[] = sprintf(
                         'Position %d (%s): Zeilennetto (%.2f) stimmt nicht mit Menge x Einzelpreis (%.2f) ueberein (PEPPOL-EN16931-R120).',
