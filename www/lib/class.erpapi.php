@@ -23621,7 +23621,7 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
             if ($xmlrechnungresult['success']) {
                 $tmpfile = $xmlrechnungresult['xml'];
             } else {
-                throw new exception("XML Rechnung fehlgeschlagen!");
+                throw new exception('XML-Rechnung fehlgeschlagen (Rechnung ' . $xmlrechnungresult['belegnr'] . '): ' . implode('; ', $xmlrechnungresult['errors']));
             }
         } else {
             $this->app->erp->BriefpapierHintergrunddisable = !$this->app->erp->BriefpapierHintergrunddisable;
@@ -39488,7 +39488,7 @@ function Firmendaten($field,$projekt="")
     function getZahlungsweisenUNTDID4461codes() {
         $obj = $this->app->erp->LoadModul('zahlungsweisen');
         if(!empty($obj) && method_exists($obj, 'getUNTDID4461codes')) {
-          return $obj->getUNTDID4461codes($zahlungsweise, $projekt);
+          return $obj->getUNTDID4461codes();
         }
         return array();
     }
