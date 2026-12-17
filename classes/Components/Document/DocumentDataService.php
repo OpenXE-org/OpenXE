@@ -217,28 +217,16 @@ class DocumentDataService
         }
 
         // Map payment means code according to UNCL4461
-        $zahlungsweise = $kopf['zahlungsweise'];
-        $zahlungsweiseData = null;
-        if ($zahlungsweise !== '') {
-            try {
-                $paymentMethodService = $this->app->Container->get('PaymentMethodService');
-                $zahlungsweiseData = $paymentMethodService->getFromShortname($zahlungsweise);
-            } catch (PaymentMethodNotFoundException $e) {
-                $zahlungsweiseData = null;
-            }
-        }
-        $paymentCode = $zahlungsweiseData ? $zahlungsweiseData['UNTDID4461'] : '';
-        $kopf['zahlungsweise'] = [
-            'name' => $zahlungsweise,
-            'code' => $paymentCode,
-        ];
+        $zahlungsweise = strtolower(trim($kopf['zahlungsweise'] ?? ''));
+        $paymentMethodService = $this->app->Container->get('PaymentMethodService');
+        $zahlungsweiseData = $paymentMethodService->getFromShortname($kopf['zahlungsweise']);
+        $kopf['zahlungsweise'] = array('name' => $kopf['zahlungsweise']);
+        $kopf['zahlungsweise']['code'] = $zahlungsweiseData['UNTDID4461'];
 
-        // Add payment account for credit transfer payment methods
-        if ($this->isCreditTransferPaymentCode($paymentCode) && !empty($zahlungsweiseData['konto'])) {
+        // Add payment account
+        if ($this->app->erp->getZahlungsweisenUNTDID4461codes()[$zahlungsweiseData['UNTDID4461']]['type'] === PaymentMethodData::PaymentMethodClassCreditTransfer) {
             $payment_account = $this->app->erp->getPaymentAccount($zahlungsweiseData['konto']);
-            if (!empty($payment_account)) {
-                $kopf['zahlungsweise']['konto'] = $payment_account;
-            }
+            $kopf['zahlungsweise']['konto'] = $payment_account;
         }
 
         // Get generated text for payment terms
@@ -357,10 +345,8 @@ class DocumentDataService
             // Calculate unit net price after line discount (BT-146) and EN 16931 line allowance/charge (BG-27 / BG-28)
             $rawPriceRounded = round($rawPrice, 4);
             $netPriceUnit = $rawPrice;
-            if ($rabatt != 0.0) {
-                if ($rabatt > 0.0) {
-                    $rabattused = true;
-                }
+            if ($rabatt > 0) {
+                $rabattused = true;
                 $netPriceUnit = $rawPrice * (1.0 - ($rabatt / 100.0));
             }
             // Retain precision for unit price (up to 4 decimals allowed by EN 16931)

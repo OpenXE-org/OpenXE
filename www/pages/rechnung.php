@@ -2231,7 +2231,7 @@ class Rechnung extends GenRechnung
   {
     $reArr = $this->app->DB->SelectRow(
       sprintf(
-        "SELECT projekt,belegnr,status,usereditid,xmlrechnung,
+        "SELECT projekt,belegnr,status,usereditid,
         DATE_SUB(NOW(), INTERVAL 30 SECOND) < useredittimestamp AS `open`
         FROM rechnung WHERE id=%d LIMIT 1",
         $invoiceId
@@ -2242,11 +2242,6 @@ class Rechnung extends GenRechnung
     }
     if($reArr['status'] === 'freigegeben') {
       $this->app->erp->RechnungNeuberechnen($invoiceId);
-    }
-    $isXmlInvoice = !empty($reArr['xmlrechnung']);
-    if ($isXmlInvoice) {
-      // Validate and archive XML before locking/marking the invoice as sent
-      $this->app->erp->RechnungArchivieren($invoiceId);
     }
     $projekt = $reArr['projekt'];
     $this->app->erp->RechnungProtokoll($invoiceId,'Rechnung geschlossen');
@@ -2266,9 +2261,7 @@ class Rechnung extends GenRechnung
         $invoiceId
       )
     );
-    if (!$isXmlInvoice) {
-      $this->app->erp->RechnungArchivieren($invoiceId);
-    }
+    $this->app->erp->RechnungArchivieren($invoiceId);
     return true;
   }
 
