@@ -238,8 +238,8 @@
 {if !empty($position.rabatt_ausweisen)}
             <cac:AllowanceCharge>
                 <cbc:ChargeIndicator>false</cbc:ChargeIndicator>
-                <cbc:Amount currencyID="{$rechnung.kopf.waehrung}">{$position.preis_rabatt|string_format:"%.2f"}</cbc:Amount>
-                <cbc:BaseAmount currencyID="{$rechnung.kopf.waehrung}">{$position.preis_basis|string_format:"%.2f"}</cbc:BaseAmount>
+                <cbc:Amount currencyID="{$rechnung.kopf.waehrung}">{$position.preis_rabatt|string_format:"%.4f"}</cbc:Amount>
+                <cbc:BaseAmount currencyID="{$rechnung.kopf.waehrung}">{$position.preis_basis|string_format:"%.4f"}</cbc:BaseAmount>
             </cac:AllowanceCharge>
 {/if}
         </cac:Price>

@@ -349,7 +349,7 @@ class DocumentDataService
                 $rabattused = true;
                 $netPriceUnit = $rawPrice * (1.0 - ($rabatt / 100.0));
             }
-            $netPriceUnitRounded = round($netPriceUnit, 2);
+            $netPriceUnitRounded = round($netPriceUnit, 4);
 
             $lineNetAmount = round($menge * $netPriceUnitRounded, 2);
 
@@ -378,7 +378,7 @@ class DocumentDataService
             $pos['umsatz_netto_einzeln'] = $netPriceUnitRounded;
             $pos['rabatt_ausweisen'] = ($rabatt > 0);
             $pos['preis_basis'] = $rawPriceRounded;
-            $pos['preis_rabatt'] = $rawPriceRounded-round($netPriceUnitRounded,2);
+            $pos['preis_rabatt'] = $rawPriceRounded-$netPriceUnitRounded;
             $pos['preis'] = $xmlPriceAmount;
             $pos['umsatz_netto_gesamt'] = $lineNetAmount;
             $pos['umsatz_brutto_gesamt'] = $lineGrossAmount;
