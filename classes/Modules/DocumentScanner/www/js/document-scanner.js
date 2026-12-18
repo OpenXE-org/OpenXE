@@ -103,7 +103,14 @@ var DocscanFiles = function ($) {
             // Dateien werden in Dropzone gedropped
             me.elem.$dropzoneWrapper.on('drop', function (e) {
                 e.preventDefault();
-                me.handleDroppedFiles(e.dataTransfer.files);
+                if (e.stopPropagation) {
+                    e.stopPropagation();
+                }
+                var dataTransfer = e.dataTransfer || (e.originalEvent && e.originalEvent.dataTransfer);
+                if (!dataTransfer) {
+                    return;
+                }
+                me.handleDroppedFiles(dataTransfer.files);
                 me.elem.$dropzone.css('borderColor', '#CCC');
             });
 
@@ -508,14 +515,20 @@ var DocscanFiles = function ($) {
                 var fileReader = new FileReader();
                 fileReader.onload = (function (file) {
                     return function () {
-                        if (file.size === 0 || file.type === '') {
+                        if (file.size === 0) {
                             return;
                         }
 
                         var isImage = file.type.substr(0, 6) === 'image/';
                         var isPdf = file.type === 'application/pdf';
-                        if (!isImage && !isPdf) {
-                            alert('Dieser Dateityp wird nicht unterstützt. Bitte laden Sie nur PDFs und Bilder hoch.');
+                        var isXml = file.type === 'application/xml' || file.type === 'text/xml';
+                        if (file.type === '') {
+                            isImage = /\.(jpe?g|png|gif|bmp|tiff?|webp)$/i.test(file.name);
+                            isPdf = /\.pdf$/i.test(file.name);
+                            isXml = /\.xml$/i.test(file.name);
+                        }
+                        if (!isImage && !isPdf && !isXml) {
+                            alert('Dieser Dateityp wird nicht unterstützt. Bitte laden Sie nur PDFs, Bilder oder E-Rechnungs-XMLs hoch.');
                             return;
                         }
 

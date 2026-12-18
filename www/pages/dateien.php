@@ -387,12 +387,16 @@ class Dateien {
   }
 
   function DateienRemoveLink() {
-    $id = $this->app->Secure->GetGET("id");
+    $id = (int)$this->app->Secure->GetGET("id");
     $doctype = $this->app->Secure->GetGET("doctype");
     $objekttype = $this->app->YUI->dateien_module_objekt_map($doctype);
-    $doctype_id = $this->app->Secure->GetGET("doctypeid");
-    $sql = "DELETE FROM datei_stichwoerter WHERE datei='$id' AND LOWER(objekt)=LOWER('$objekttype') AND parameter='$doctype_id'";
-    $this->app->DB->Update($sql);
+    $doctype_id = (int)$this->app->Secure->GetGET("doctypeid");
+    $geschuetzt = (bool)$this->app->DB->Select("SELECT geschuetzt FROM datei WHERE id='$id' LIMIT 1");
+    if (!$geschuetzt) {
+      $objekttypeEsc = $this->app->DB->real_escape_string((string)$objekttype);
+      $sql = "DELETE FROM datei_stichwoerter WHERE datei='$id' AND LOWER(objekt)=LOWER('$objekttypeEsc') AND parameter='$doctype_id'";
+      $this->app->DB->Update($sql);
+    }
     $refer = $_SERVER['HTTP_REFERER'];
     $this->app->Location->execute($refer);
   }
