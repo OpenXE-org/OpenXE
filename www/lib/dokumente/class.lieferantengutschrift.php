@@ -191,22 +191,13 @@ class LieferantengutschriftPDF extends BriefpapierCustom {
     );
 
     $projekt = $this->app->DB->Select("SELECT projekt FROM lieferantengutschrift WHERE id = '$id' LIMIT 1");
-    $positionenkaufmaenischrunden = $this->app->erp->Projektdaten($projekt,"preisberechnung");
 
     foreach($artikel as $key => $value) {
         if (!is_numeric($value['preis'])) {
             $value['preis'] = 0;
         }       
         $this->addItem($value);
-
-        if ($positionenkaufmaenischrunden == 3) {
-            $netto_gesamt = $value['menge'] * round($value['preis'] - ($value['preis'] / 100 * $value['rabatt']), 2);
-        } else {
-            $netto_gesamt = $value['menge'] * ($value['preis'] - ($value['preis'] / 100 * $value['rabatt']));
-        }
-        if ($positionenkaufmaenischrunden) {
-            $netto_gesamt = round($netto_gesamt, 2);
-        }
+        $netto_gesamt = $value['menge'] * ($value['preis'] - ($value['preis'] / 100 * $value['rabatt']));
         $summe = $summe + $netto_gesamt;
         if (!isset($summen[$value['steuersatz']])) {
             $summen[$value['steuersatz']] = 0;
@@ -215,17 +206,6 @@ class LieferantengutschriftPDF extends BriefpapierCustom {
         $gesamtsteuern += ($netto_gesamt / 100) * $value['steuersatz'];
     }
 
-    if ($positionenkaufmaenischrunden && isset($summen) && is_array($summen)) {
-        $gesamtsteuern = 0;
-        foreach($summen as $k => $v) {
-            $summen[$k] = round($v, 2);
-            $gesamtsteuern += round($v, 2);
-        }
-    }
-    if ($positionenkaufmaenischrunden) {
-        list($summe, $gesamtsumme, $summen) = $this->app->erp->steuerAusBelegPDF($this->table, $this->id);
-        $gesamtsteuern = $gesamtsumme - $summe;
-    }
     $this->setTotals(
         [
             'totalArticles' => $summe,

@@ -272,7 +272,6 @@ return [
         'projekt___allechargenmhd'                                 => 'projekt.allechargenmhd',
         'projekt___anzeigesteuerbelege'                            => 'projekt.anzeigesteuerbelege',
         'projekt___pos_grosseansicht'                              => 'projekt.pos_grosseansicht',
-        'projekt___preisberechnung'                                => 'projekt.preisberechnung',
         'projekt___steuernummer'                                   => 'projekt.steuernummer',
         'projekt___paketmarkeautodrucken'                          => 'projekt.paketmarkeautodrucken',
         'projekt___orderpicking_sort'                              => 'projekt.orderpicking_sort',
