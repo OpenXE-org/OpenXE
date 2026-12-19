@@ -353,11 +353,7 @@
                      [ANZEIGESTEUERBELEGE][MSGANZEIGESTEUERBELEGE]
                  </td>
              </tr>
-             <tr><td>{|Einstellung auch f&uuml;r Bestellungen verwenden|}:</td><td>[ANZEIGESTEUERBELEGEBESTELLUNG][MSGANZEIGESTEUERBELEGEBESTELLUNG]</td></tr>
-             <tr><td>{|Bruttobetrag Berechnung|}:</td><td>
-                     [PREISBERECHNUNG][MSGPREISBERECHNUNG]
-                 </td>
-             </tr>
+             <tr><td>{|Einstellung auch f&uuml;r Bestellungen verwenden|}:</td><td>[ANZEIGESTEUERBELEGEBESTELLUNG][MSGANZEIGESTEUERBELEGEBESTELLUNG]</td></tr>             
            </table>
          </fieldset>
        </div>

@@ -79483,17 +79483,6 @@
                     "Comment": ""
                 },
                 {
-                    "Field": "preisberechnung",
-                    "Type": "int(11)",
-                    "Collation": null,
-                    "Null": "NO",
-                    "Key": "",
-                    "Default": "0",
-                    "Extra": "",
-                    "Privileges": "select,insert,update,references",
-                    "Comment": ""
-                },
-                {
                     "Field": "steuernummer",
                     "Type": "varchar(32)",
                     "Collation": "utf8mb3_general_ci",
