@@ -85,14 +85,7 @@ class AnfragePDF extends BriefpapierCustom {
         $value[beschreibung] = "SN: ".$value[seriennummer]."\n\n";
       }
 
-      $this->addItem(array('amount'=>$value[menge],
-            'itemno'=>$value[nummer],
-            'artikel'=>$value[artikel],
-            'desc'=>ltrim($value[beschreibung]),
-            'unit'=>$value[einheit],
-            'hersteller'=>$value[hersteller],
-            'herstellernummer'=>trim($value[herstellernummer]),
-            "name"=>$value[bezeichnung]));
+      $this->addItem($value);
     }
 
     /* Dateiname */

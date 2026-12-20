@@ -129,15 +129,12 @@ class ProvisionsgutschriftPDF extends Briefpapier {
       $value = $this->app->DB->SelectArr("SELECT * FROM mlm_abrechnung_adresse WHERE id='$id' LIMIT 1");
       $value = $value[0];
 
-      $this->addItem(array('currency'=>$value['waehrung'],
-          'amount'=>1,
-          'price'=>$value['betrag_netto'],
-          'tax'=>"normal",
-          'itemno'=>$value['nummer'],
-          'unit'=>$value['einheit'],
-          'desc'=>"Abrechnung $datum_abrechnung\r\n(Details siehe gesonderte Aufstellung)",
-          "name"=>"Provisionsabrechnung"));
-
+      $value['menge'] =  1;
+      $value['preis'] =  $value['betrag_netto'];
+      $value['bezeichnung' = "Provisionsabrechnung";
+      $value['beschreibung'] = "Abrechnung $datum_abrechnung\r\n(Details siehe gesonderte Aufstellung)";
+      $this->addItem($value);
+    
       $mitsteuer = $this->app->DB->Select("SELECT mitsteuer FROM mlm_abrechnung_adresse WHERE id='$id' LIMIT 1");
 
       $summe = $value['betrag_netto'];

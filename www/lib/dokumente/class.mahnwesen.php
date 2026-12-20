@@ -529,34 +529,10 @@ class MahnwesenPDF extends Briefpapier {
         $value['herkunftsland']='';
       }
 
-
       $value['menge'] = (float)$value['menge'];
       if($check_ausblenden!=1 && $posanzeigen)// && $als=="") //TODO MAHNWESEN
       {
-        $this->addItem(array('currency'=>$value['waehrung'],
-              'amount'=>$value['menge'],
-              'price'=>$value['preis'],
-              'tax'=>$value['umsatzsteuer'],
-              'steuersatz'=>$value['steuersatz'],
-              'itemno'=>$value['nummer'],
-              'unit'=>$value['einheit'],
-              'desc'=>$value['beschreibung'],
-              'hersteller'=>$value['hersteller'],
-              'zolltarifnummer'=>$value['zolltarifnummer'],
-              'herkunftsland'=>$value['herkunftsland'],
-              'herstellernummer'=>trim($value['herstellernummer']),
-              'artikelnummerkunde'=>$value['artikelnummerkunde'],
-              'lieferdatum'=>$value['lieferdatum'],
-              'lieferdatumkw'=>$value['lieferdatumkw'],
-              'grundrabatt'=>$value['grundrabatt'],
-              'rabatt1'=>$value['rabatt1'],
-              'rabatt2'=>$value['rabatt2'],
-              'rabatt3'=>$value['rabatt3'],
-              'rabatt4'=>$value['rabatt4'],
-              'rabatt5'=>$value['rabatt5'],
-              'steuertext'=>$value['steuertext'],
-              'name'=>ltrim($value['bezeichnung']),
-              'rabatt'=>$value['rabatt']));
+        $this->addItem($value);
       }
 
       $netto_gesamt = $value['menge']*($value['preis']-($value['preis']/100*$value['rabatt']));

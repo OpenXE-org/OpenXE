@@ -81,44 +81,39 @@ class ProjektPDF extends Briefpapier {
 //      if(!$this->app->erp->ProjektMitUmsatzeuer($id)) $this->ust_befreit=true;
 
       $summe_rabatt = $this->app->DB->Select("SELECT SUM(rabatt) FROM angebot_position WHERE angebot='$id'");
-			if($summe_rabatt > 0) $this->rabatt=1;
+	  if($summe_rabatt > 0) $this->rabatt=1;
 
-			$summe = 0;
+	  $summe = 0;
       //$waehrung = $this->app->DB->Select("SELECT waehrung FROM angebot_position WHERE angebot='$id' LIMIT 1");
       foreach($artikel as $key=>$value)
       {
         if($value['umsatzsteuer'] != "ermaessigt" && $value['umsatzsteuer'] != "befreit") $value['umsatzsteuer'] = "normal";
 
-				if($value['kosten_geplant']>0) 
-				{ 
-					$value['preis']=$value['kosten_geplant']; 
-					$value['menge']=1;
-				}
-				else {
-					$value['menge']=$value['zeit_geplant'];
-					$value['preis']=65;
-				}
+		if($value['kosten_geplant']>0) 
+		{ 
+			$value['preis']=$value['kosten_geplant']; 
+			$value['menge']=1;
+		}
+		else {
+			$value['menge']=$value['zeit_geplant'];
+			$value['preis']=65;
+		}
 
-   			$this->addItem(array('currency'=>$value[waehrung],
-					'amount'=>$value['menge'],
-					'price'=>$value['preis'],
-					'tax'=>$value['umsatzsteuer'],
-					'itemno'=>$value['nummer'],
-					'desc'=>$value['beschreibung'],
-	    		"name"=>strtoupper($value['art']).": ".ltrim($value['aufgabe']),
-					"rabatt"=>$value['rabatt']));
+		$value['bezeichnung'] = strtoupper($value['art']).": ".ltrim($value['aufgabe']);
 
-					$netto_gesamt = $value['menge']*($value['preis']-($value['preis']/100*$value['rabatt']));
-					$summe = $summe + $netto_gesamt;
+		$this->addItem($value);
 
-					if($value['umsatzsteuer']=="" || $value['umsatzsteuer']=="normal")
-					{
-						$summeV = $summeV + (($netto_gesamt/100)*$this->app->erp->GetSteuersatzNormal());
-					}
-					elseif($value['umsatzsteuer'] != "befreit") {
-						$summeR = $summeR + (($netto_gesamt/100)*$this->app->erp->GetSteuersatzErmaessigt());
-					}
-					unset($value);
+        $netto_gesamt = $value['menge']*($value['preis']-($value['preis']/100*$value['rabatt']));
+        $summe = $summe + $netto_gesamt;
+
+        if($value['umsatzsteuer']=="" || $value['umsatzsteuer']=="normal")
+        {
+           $summeV = $summeV + (($netto_gesamt/100)*$this->app->erp->GetSteuersatzNormal());
+        }
+        elseif($value['umsatzsteuer'] != "befreit") {
+           $summeR = $summeR + (($netto_gesamt/100)*$this->app->erp->GetSteuersatzErmaessigt());
+        }
+        unset($value);			
       }
 		/*	
       $summe = $this->app->DB->Select("SELECT SUM(menge*preis) FROM angebot_position WHERE angebot='$id'");

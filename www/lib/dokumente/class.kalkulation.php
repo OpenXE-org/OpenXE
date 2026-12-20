@@ -165,31 +165,10 @@ class KalkulationPDF extends Briefpapier {
       $tmp = $this->app->erp->GetKalkulationartAssoc();
       $value[kalkulationart] = $tmp[$value[kalkulationart]];
 
-      $this->addItem(array('currency'=>$value[waehrung],
-            'amount'=>$value[menge],
-            'price'=>$value[betrag],
-            'tax'=>$value[umsatzsteuer],
-            'itemno'=>$value[nummer],
-            'desc'=>$value[kalkulationart]."\r\n".$value[beschreibung],
-            'optional'=>$value[optional],
-            'unit'=>$value[einheit],
-            'hersteller'=>$value[hersteller],
-            'zolltarifnummer'=>$value[zolltarifnummer],
-            'herkunftsland'=>$value[herkunftsland],
-            'herstellernummer'=>trim($value[herstellernummer]),
-            'lieferdatum'=>$value['lieferdatum'],
-            'lieferdatumkw'=>$value['lieferdatumkw'],
-            'artikelnummerkunde'=>$value['artikelnummerkunde'],
-            'grundrabatt'=>$value[grundrabatt],
-            'rabatt1'=>$value[rabatt1],
-            'rabatt2'=>$value[rabatt2],
-            'rabatt3'=>$value[rabatt3],
-            'rabatt4'=>$value[rabatt4],
-            'rabatt5'=>$value[rabatt5],
+      $value['beschreibung'] = $value[kalkulationart]."\r\n".$value[beschreibung];
 
-            "name"=>ltrim($value[bezeichnung]),
-            "rabatt"=>$value[rabatt]));
-
+      $this->addItem($value);
+      
       $netto_gesamt = $value[menge]*($value[preis]-($value[preis]/100*$value[rabatt]));
 
       if($value[optional]!="1"){

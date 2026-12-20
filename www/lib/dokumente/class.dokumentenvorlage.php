@@ -161,10 +161,6 @@ class Dokumentenvorlage extends SuperFPDF {
 
   }
 
-
-
-
-
   public function addItem($rdata){
     // add rabatt
     $rdata['tprice'] = $rdata['amount']*($rdata['price']-($rdata['price']/100*$rdata['rabatt'])    );

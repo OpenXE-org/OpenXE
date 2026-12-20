@@ -279,31 +279,8 @@ class SpeditionPDF extends BriefpapierCustom {
       $value = $this->CheckPosition($value,'auftrag',$this->doctypeid,$value['id']);
       if($check_ausblenden!=1)
       {
-        $this->addItem(array('currency'=>$value['waehrung'],
-          'amount'=>$value['menge'],
-          'price'=>$value['preis'],
-          'tax'=>$value['umsatzsteuer'],
-          'steuersatz'=>$value['steuersatz'],
-          'steuertext'=>$value['steuertext'],
-          'itemno'=>$value['nummer'],
-          'unit'=>$value['einheit'],
-          'desc'=>$value['beschreibung'],
-
-          'verpackung'=>$value['verpackung'],
-          'anzahlpackstuecke'=>$value['anzahlpackstuecke'],
-          'inhalt'=>$value['inhalt'],
-          'gewicht'=>$value['gewicht'],
-          'nve'=>$value['nve'],
-          'charge'=>$value['charge'],
-          'mhd'=>$value['mhd'],
-
-          'name'=>ltrim($value['name']),
-          'strasse'=>$value['strasse'],
-          'hausnummer'=>$value['hausnummer'],
-          'plz'=>$value['plz'],
-          'ort'=>$value['ort'],
-          'land'=>$this->app->GetLandLang($value['land'],$sprache),
-          'rabatt'=>$value['rabatt']));
+        $value['land'] = $this->app->GetLandLang($value['land'],$sprache);
+        $this->addItem($value);
       }
       $netto_gesamt = $value['menge']*($value['preis']-($value['preis']/100*$value['rabatt']));
       $summe = $summe + $netto_gesamt;

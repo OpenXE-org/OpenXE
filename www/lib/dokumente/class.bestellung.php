@@ -246,64 +246,11 @@ class BestellungPDF extends BriefpapierCustom {
 
       $value['menge'] = (float)$value['menge'];
 
-      $this->addItem(
-        array(
-          'belegposition'=>$value['id'],
-          'artikel'=>$value['artikel'],
-          'currency'=>$value['waehrung'],
-          'amount'=>$value['menge'],
-          'price'=>$value['preis'],
-          'tax'=>$value['umsatzsteuer'],'steuersatz'=>$value['steuersatz'],
-          'steuertext'=>$value['steuertext'],
-          'vpe'=>$value['vpe'],
-          'unit'=>$value['einheit'],
-          'itemno'=>$value['bestellnummer'],
-          'desc'=>$value['beschreibung'].($lieferdatum!=''?$newline.$this->app->erp->Beschriftung('dokument_lieferdatum').': '.$lieferdatum:''),
-          'hersteller'=>$value['hersteller'],
-          'herstellernummer'=>$value['herstellernummer'],
-          'freifeld1'=>$value['freifeld1'],
-          'freifeld2'=>$value['freifeld2'],
-          'freifeld3'=>$value['freifeld3'],
-          'freifeld4'=>$value['freifeld4'],
-          'freifeld5'=>$value['freifeld5'],
-          'freifeld6'=>$value['freifeld6'],
-          'freifeld7'=>$value['freifeld7'],
-          'freifeld8'=>$value['freifeld8'],
-          'freifeld9'=>$value['freifeld9'],
-          'freifeld10'=>$value['freifeld10'],
-          'freifeld11'=>$value['freifeld11'],
-          'freifeld12'=>$value['freifeld12'],
-          'freifeld13'=>$value['freifeld13'],
-          'freifeld14'=>$value['freifeld14'],
-          'freifeld15'=>$value['freifeld15'],
-          'freifeld16'=>$value['freifeld16'],
-          'freifeld17'=>$value['freifeld17'],
-          'freifeld18'=>$value['freifeld18'],
-          'freifeld19'=>$value['freifeld19'],
-          'freifeld20'=>$value['freifeld20'],
-          'freifeld21'=>$value['freifeld21'],
-          'freifeld22'=>$value['freifeld22'],
-          'freifeld23'=>$value['freifeld23'],
-          'freifeld24'=>$value['freifeld24'],
-          'freifeld25'=>$value['freifeld25'],
-          'freifeld26'=>$value['freifeld26'],
-          'freifeld27'=>$value['freifeld27'],
-          'freifeld28'=>$value['freifeld28'],
-          'freifeld29'=>$value['freifeld29'],
-          'freifeld30'=>$value['freifeld30'],
-          'freifeld31'=>$value['freifeld31'],
-          'freifeld32'=>$value['freifeld32'],
-          'freifeld33'=>$value['freifeld33'],
-          'freifeld34'=>$value['freifeld34'],
-          'freifeld35'=>$value['freifeld35'],
-          'freifeld36'=>$value['freifeld36'],
-          'freifeld37'=>$value['freifeld37'],
-          'freifeld38'=>$value['freifeld38'],
-          'freifeld39'=>$value['freifeld39'],
-          'freifeld40'=>$value['freifeld40'],
-          "name"=>$value['bezeichnunglieferant']
-        )
-      );
+      $value['nummer'] = $value['bestellnummer'];
+      $value['beschreibung'] =  $value['beschreibung'].($lieferdatum!=''?$newline.$this->app->erp->Beschriftung('dokument_lieferdatum').': '.$lieferdatum:'');
+      $value['bezeichnung'] = $value['bezeichnunglieferant'];
+
+      $this->addItem($value);
     }
 
     if($this->bestellungohnepreis!=1)

@@ -686,22 +686,22 @@ class Briefpapier extends SuperFPDF {
     return $value;
   }
 
-
-
+  /*
+    Lazy mapping for compatibility with DocumentDataService
+  */
 
   public function addItem($rdata){
-    // add rabatt
-    if($rdata['price']!='-' && is_numeric($rdata['price'])){
-      if($rdata['rabatt'] == 100){
-        $rdata['tprice'] = round($rdata['amount'] * ((double)$rdata['price'] - (double)($rdata['price'] / 100.00 * (double)$rdata['rabatt'])), 13);
-      }else{
-        $rdata['tprice'] = $rdata['amount'] * ((double)$rdata['price'] - (double)($rdata['price'] / 100.00 * (double)$rdata['rabatt']));
-      }
-    }
-    else {
-      $rdata['tprice']='-';
-    }
-    $this->items[]=$rdata;
+    $rdata['belegposition'] = $rdata['id'];
+    $rdata['currency'] = $rdata['waehrung'];
+    $rdata['amount'] = $rdata['menge'];
+    $rdata['price'] = $rdata['preis_basis'];
+    $rdata['tprice'] = $rdata['umsatz_netto_gesamt'];
+    $rdata['tax'] = $rdata['umsatzsteuer'];
+    $rdata['itemno'] = $rdata['nummer'];
+    $rdata['desc'] = $rdata['beschreibung'];
+    $rdata['unit'] = $rdata['einheit'];
+    $rdata['name'] = $rdata['bezeichnung'];
+    $this->items[] = $rdata;
   }
 
   public function setSender($rdata){
