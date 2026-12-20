@@ -8483,8 +8483,6 @@ function StandardFirmendatenWerte()
   $this->AddNeuenFirmendatenWert( 'ldap_filter', 'varchar', '2048', '', '', '', 1, 0);
 
   $this->AddNeuenFirmendatenWert( 'firmenhoherformularkontrast', 'int', '1', '', '', '', 0, 0);
-  $this->AddNeuenFirmendatenWert( 'positionenkaufmaenischrunden', 'int', '1', '', '', '', 0, 0);
-
 
   $this->AddNeuenFirmendatenWert( 'stuecklistegewichtnurartikel', 'tinyint', '1', '', '0', '0', 0, 0);
   $this->AddNeuenFirmendatenWert( 'bestellungabschliessen', 'tinyint', '1', '', '0', '0', 0, 0);
@@ -26560,7 +26558,7 @@ function Firmendaten($field,$projekt="")
           'abmessungimdokument','projektoeffentlich','verkaufspreisevpe','einkaufspreisevpe','apiohnehtmlumwandlung',
           'externeurlsblockieren','auftragabschliessen','belegnummersortierungint',
           'dienstleistungsartikel_nicht_zu_lieferschein','dateienweiterfuehren','systemmailsabschalten','belegeinanhang',
-          'lagerbestand_in_auftragspositionen_anzeigen','positionenkaufmaenischrunden','wareneingang_lagerartikel',
+          'lagerbestand_in_auftragspositionen_anzeigen','wareneingang_lagerartikel',
           'stuecklistegewichtnurartikel','bestellungabschliessen','gutschriftkursvonrechnung','wareneingangdmsdrucker',
           'dsgvoversandunternehmen','produktionskorrektur_nichtverwenden','disableproductionautostart','closesubproductions',
           'disablecreateproductiononextern',
@@ -28911,7 +28909,6 @@ function Firmendaten($field,$projekt="")
             $steuersatzNormal = 0;
             $steuersatzErmaessigt = 0;
           }
-          $preisberechnung = $this->Projektdaten($projectId,'preisberechnung');
           if($waehrung == '') {
             $waehrung = 'EUR';
           }
@@ -28943,88 +28940,8 @@ function Firmendaten($field,$projekt="")
               $pdeckungsbeitrag =  ($pdeckungsbeitrag != 0)?(($pdeckungsbeitrag - $ekpreis) / $pdeckungsbeitrag):1;
               $this->app->DB->Update("UPDATE {$typ}_position SET deckungsbeitrag = '$pdeckungsbeitrag' WHERE id = '".$ek['id']."' LIMIT 1");
             }
-            if($preisberechnung == 3){
-              $sql = sprintf(
+            $sql = sprintf(
                 'UPDATE `%s` 
-                SET umsatz_netto_einzeln = ROUND(preis * (1 - rabatt / 100),2),
-                umsatz_netto_gesamt = ROUND(menge * ROUND(preis * (1 - rabatt / 100),2), 2),
-                umsatz_brutto_einzeln = ROUND(preis * (1 - rabatt / 100),2)  *
-                    (1 + IF(
-                    IFNULL(steuersatz,-1) < 0,
-                    IF(
-                      umsatzsteuer = \'befreit\',
-                      0,
-                      IF(umsatzsteuer = \'ermaessigt\',
-                        %f,
-                        %f
-                      )
-                    ),
-                    steuersatz 
-                  ) / 100),
-                umsatz_brutto_gesamt = ROUND(menge * ROUND(preis * (1 - rabatt / 100),2), 2)  *
-                    (1 + IF(
-                    IFNULL(steuersatz,-1) < 0,
-                    IF(
-                      umsatzsteuer = \'befreit\',
-                      0,
-                      IF(umsatzsteuer = \'ermaessigt\',
-                        %f,
-                        %f
-                      )
-                    ),
-                    steuersatz 
-                  ) / 100)
-                WHERE `%s` = %d',
-                  $typ . '_position',
-                $steuersatzErmaessigt,
-                $steuersatzNormal,
-                $steuersatzErmaessigt,
-                $steuersatzNormal,
-                $typ,
-                $id);
-            }elseif($preisberechnung == 1) {
-              $sql = sprintf(
-                  'UPDATE `%s` 
-                SET umsatz_netto_einzeln = preis * (1 - rabatt / 100),
-                umsatz_netto_gesamt = ROUND(menge * preis * (1 - rabatt / 100), 2),
-                umsatz_brutto_einzeln = preis * (1 - rabatt / 100) * 
-                  (1 + IF(
-                    IFNULL(steuersatz,-1) < 0,
-                    IF(
-                      umsatzsteuer = \'befreit\',
-                      0,
-                      IF(umsatzsteuer = \'ermaessigt\',
-                        %f,
-                        %f
-                      )
-                    ),
-                    steuersatz 
-                  ) / 100),
-                umsatz_brutto_gesamt = ROUND(menge * preis * (1 - rabatt / 100), 2) *
-                    (1 + IF(
-                    IFNULL(steuersatz,-1) < 0,
-                    IF(
-                      umsatzsteuer = \'befreit\',
-                      0,
-                      IF(umsatzsteuer = \'ermaessigt\',
-                        %f,
-                        %f
-                      )
-                    ),
-                    steuersatz 
-                  ) / 100)
-                WHERE `%s` = %d',
-                  $typ . '_position',
-                  $steuersatzErmaessigt,
-                  $steuersatzNormal,
-                  $steuersatzErmaessigt,
-                  $steuersatzNormal,
-                  $typ,
-                  $id
-              );
-            }else{
-              $sql = sprintf(
-                  'UPDATE `%s` 
                 SET umsatz_netto_einzeln = preis * (1 - rabatt / 100),
                 umsatz_netto_gesamt = menge * preis * (1 - rabatt / 100),
                 umsatz_brutto_einzeln = preis * (1 - rabatt / 100)  *
@@ -29061,9 +28978,8 @@ function Firmendaten($field,$projekt="")
                   $steuersatzErmaessigt,
                   $steuersatzNormal,
                   $typ,
-                  $id
-              );
-            }
+                $id
+            );
             $this->app->DB->Update($sql);
           }
 
@@ -29079,52 +28995,7 @@ function Firmendaten($field,$projekt="")
             $this->Protokoll(strtoupper($typ)." BELEG $belegnr");
 
           $anzahlStellen = ($this->app->erp->Firmendaten('viernachkommastellen_belege')?4:2);
-          if($preisberechnung == 3) {
-            if($typ === 'angebot')
-            {
-              $einnahmen = $this->app->DB->Select(
-                sprintf(
-                  "SELECT SUM(ap.menge*ROUND(ap.preis*(IF(ap.rabatt > 0, (100-ap.rabatt)/100, 1)),%d))
-                  FROM `%s` auf 
-                  INNER JOIN `%s` ap ON ap.`%s`=auf.id  
-                  WHERE auf.id=%d AND ap.optional <> 1 AND (ap.explodiert_parent = 0 OR 0 = ifnull((SELECT id FROM angebot_position WHERE id = ap.explodiert_parent AND berechnen_aus_teile = 1),0))",
-                  $anzahlStellen, $typ, $typ.'_position', $typ, (int)$id
-                )
-              );
-            }else{
-              $einnahmen = $this->app->DB->Select(sprintf(
-                "SELECT SUM(ap.menge*ROUND(ap.preis*(IF(ap.rabatt > 0, (100-ap.rabatt)/100, 1)),%d))
-                  FROM `%s` auf 
-                  INNER JOIN `%s` ap ON ap.`%s`=auf.id 
-                  WHERE auf.id=%d",
-                  $anzahlStellen, $typ, $typ.'_position', $typ, (int)$id
-                )
-              );
-            }
-          }elseif($preisberechnung == 1) {
 
-            if($typ === 'angebot')
-            {
-              $einnahmen = $this->app->DB->Select(
-                sprintf(
-                  "SELECT SUM(ROUND(ap.preis*ap.menge*(IF(ap.rabatt > 0, (100-ap.rabatt)/100, 1)),%d))
-                  FROM `%s` auf 
-                  INNER JOIN `%s` ap ON ap.`%s`=auf.id  
-                  WHERE auf.id=%d AND ap.optional <> 1 AND (ap.explodiert_parent = 0 OR 0 = ifnull((SELECT id FROM angebot_position WHERE id = ap.explodiert_parent AND berechnen_aus_teile = 1),0))",
-                  $anzahlStellen, $typ, $typ.'_position', $typ, (int)$id
-                )
-              );
-            }else{
-              $einnahmen = $this->app->DB->Select(sprintf(
-                "SELECT SUM(ROUND(ap.preis*ap.menge*(IF(ap.rabatt > 0, (100-ap.rabatt)/100, 1)),%d))
-                  FROM `%s` auf 
-                  INNER JOIN `%s` ap ON ap.`%s`=auf.id 
-                  WHERE auf.id=%d",
-                  $anzahlStellen, $typ, $typ.'_position', $typ, (int)$id
-                )
-              );
-            }
-          }else{
             if($typ === 'angebot')
             {
               $einnahmen = $this->app->DB->Select(
@@ -29146,8 +29017,6 @@ function Firmendaten($field,$projekt="")
                 )
               );
             }
-          }
-
 
           $this->app->DB->Update(
             sprintf(
@@ -35210,11 +35079,9 @@ function Firmendaten($field,$projekt="")
 
       }
 
-
       function RechnungZwischensummeSteuersaetzeBrutto2($id,$art="ermaessigt")
       {
         $projekt = $this->app->DB->Select("SELECT projekt FROM rechnung WHERE id = '$id' LIMIT 1");
-        $positionenkaufmaenischrunden = $this->app->erp->Projektdaten($projekt,"preisberechnung");
         $viernachkommastellen_belege = $this->app->erp->Firmendaten('viernachkommastellen_belege');
         $sqlvor = '';
         $sqlnach = '';
@@ -35227,7 +35094,7 @@ function Firmendaten($field,$projekt="")
           $ermaessigt_summe = $summe*$this->GetSteuersatzErmaessigt(true,$id,"rechnung");
         else
           $ermaessigt_summe = $summe*$this->GetSteuersatzNormal(true,$id,"rechnung");
-        return $positionenkaufmaenischrunden == 1?round($ermaessigt_summe,2):$ermaessigt_summe;
+        return $ermaessigt_summe;
       }
 
       function RechungZwischensummeSpezialSteuer($id, $gruppierenpositionen = false, $gruppierenKostenstelle = false)
@@ -35259,20 +35126,11 @@ function Firmendaten($field,$projekt="")
           $kostenstelle = $this->app->DB->real_escape_string($rechnungarr['kostenstelle']);
         }
 
-        $positionenkaufmaenischrunden = $this->app->erp->Projektdaten($projekt,'preisberechnung');
         $viernachkommastellen_belege = $this->app->erp->Firmendaten('viernachkommastellen_belege');
         $sqlvor = '';
         $sqlnach = '';
         $sqlvor2 = '';
         $sqlnach2 = '';
-        if($positionenkaufmaenischrunden == 1){
-          $sqlvor = 'round(';
-          $sqlnach = ',2)';
-        }
-        if($positionenkaufmaenischrunden == 3){
-          $sqlvor2 = 'round(';
-          $sqlnach2 = ',2)';
-        }
 
         if($gruppierenpositionen){
           $arr = $this->app->DB->SelectArr(
@@ -35427,7 +35285,6 @@ function Firmendaten($field,$projekt="")
             $belegtyp, $id
           )
         );
-        $positionenkaufmaenischrunden = $this->app->erp->Projektdaten($projekt,'preisberechnung');
         $steuerfrei = false;
         $funktionsname = ucfirst($belegtyp).'MitUmsatzeuer';
         if(method_exists($this, $funktionsname)) {
@@ -35438,250 +35295,6 @@ function Firmendaten($field,$projekt="")
         $join = '';
         if($ohneporto) {
           $join = ' INNER JOIN artikel art ON ap.artikel = art AND art.porto <> 1 ';
-        }
-        if($positionenkaufmaenischrunden == 2) {
-          if($gruppierenpositionen) {
-            if($steuerfrei){
-              return $this->app->DB->SelectArr(
-                "SELECT ap.`id`,`nummer`, ap.`bezeichnung`, ap.`artikel`, 
-                    0 as steuersatz , 
-                  round( ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)),2) as netto, ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)) as nettoungerundet, 
-                  if(umsatzsteuer = 'ermaessigt','ermaessigt',if(umsatzsteuer = 'befreit','befreit','normal'))  as usteuer,
-                  round( ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)),2) as brutto
-                  " . ($mitErloes ? ' ,ap.erloes' : '') . "
-                FROM `" . $belegtyp . "_position` ap 
-                $join 
-                WHERE ap.$belegtyp = '$id' "
-                . ($belegtyp === 'angebot'
-                  ? " AND ap.optional!=1  AND (ap.explodiert_parent = 0 OR 0 = ifnull((SELECT id FROM angebot_position WHERE id = ap.explodiert_parent AND berechnen_aus_teile = 1 LIMIT 1),0))"
-                  : '')
-              );
-            }
-            return $this->app->DB->SelectArr(
-              "SELECT ap.`id`,`nummer`, ap.`bezeichnung`, ap.`artikel`, 
-              round(if(ifnull(ap.`steuersatz`,-1) < 0, if(umsatzsteuer = 'ermaessigt',$steuersatzermaessigt,if(umsatzsteuer = 'befreit',0,$steuersatznormal)) ,ap.`steuersatz`),2) as steuersatz , 
-              round( ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)),2) as netto, ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)) as nettoungerundet, 
-              if(umsatzsteuer = 'ermaessigt','ermaessigt',if(umsatzsteuer = 'befreit','befreit','normal'))  as usteuer,
-              round( ap.menge*(ap.preis-(ap.preis/100*ap.rabatt))*(1+ round(if(ifnull(ap.`steuersatz`,-1) < 0, if(umsatzsteuer = 'ermaessigt',$steuersatzermaessigt,if(umsatzsteuer = 'befreit',0,$steuersatznormal)) ,ap.`steuersatz`),2)/ 100),2) as brutto
-              " . ($mitErloes ? ' ,ap.erloes' : '') . "
-              FROM `".$belegtyp."_position` ap 
-              $join 
-              WHERE ap.$belegtyp = '$id' "
-                .($belegtyp==='angebot'
-                  ?" AND ap.optional!=1  AND (ap.explodiert_parent = 0 OR 0 = ifnull((SELECT id FROM angebot_position WHERE id = ap.explodiert_parent AND berechnen_aus_teile = 1 LIMIT 1),0))"
-                  :''
-                )
-            );
-          }
-          if($steuerfrei) {
-            return $this->app->DB->SelectArr(
-              "SELECT ap.`id`,`nummer`, ap.`bezeichnung`, ap.`artikel`, 
-              0 as steuersatz , 
-              round(sum(round( ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)),2)),2) as netto, 
-              sum(ap.menge*(ap.preis-(ap.preis/100*ap.rabatt))) as nettoungerundet, 
-              if(umsatzsteuer = 'ermaessigt','ermaessigt',if(umsatzsteuer = 'befreit','befreit','normal'))  as usteuer,
-              round( sum(round(ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)))),2) as brutto
-  
-              FROM `" . $belegtyp . "_position` ap $join 
-              WHERE ap.$belegtyp = '$id'  "
-              . ($belegtyp === 'angebot'
-                ? " AND ap.optional!=1  AND (ap.explodiert_parent = 0 OR 0 = ifnull((SELECT id FROM angebot_position WHERE id = ap.explodiert_parent AND berechnen_aus_teile = 1 LIMIT 1),0))"
-                : '') . "
-              group by `steuersatz`, `usteuer` 
-              HAVING round(sum(round( ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)),2)),2) <> 0"
-            );
-          }
-          return $this->app->DB->SelectArr(
-            "SELECT ap.`id`,`nummer`, ap.`bezeichnung`, ap.`artikel`, 
-            round(if(ifnull(ap.`steuersatz`,-1) < 0, if(umsatzsteuer = 'ermaessigt',$steuersatzermaessigt,if(umsatzsteuer = 'befreit',0,$steuersatznormal)) ,ap.`steuersatz`),2) as steuersatz , 
-            round(sum(round( ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)),2)),2) as netto, 
-            sum(ap.menge*(ap.preis-(ap.preis/100*ap.rabatt))) as nettoungerundet, 
-            if(umsatzsteuer = 'ermaessigt','ermaessigt',if(umsatzsteuer = 'befreit','befreit','normal'))  as usteuer,
-            round( sum(round(ap.menge*(ap.preis-(ap.preis/100*ap.rabatt))*(1+ round(if(ifnull(ap.`steuersatz`,-1) < 0, if(umsatzsteuer = 'ermaessigt',$steuersatzermaessigt,if(umsatzsteuer = 'befreit',0,$steuersatznormal)) ,ap.`steuersatz`),2)/ 100),2)),2) as brutto
-
-            FROM `".$belegtyp."_position` ap $join 
-            WHERE ap.$belegtyp = '$id'  "
-              .($belegtyp==='angebot'
-                ?" AND ap.optional!=1  AND (ap.explodiert_parent = 0 OR 0 = ifnull((SELECT id FROM angebot_position WHERE id = ap.explodiert_parent AND berechnen_aus_teile = 1 LIMIT 1),0))"
-                :''
-              )."
-            group by round(if(ifnull(ap.`steuersatz`,-1) < 0, if(umsatzsteuer = 'ermaessigt',$steuersatzermaessigt,if(umsatzsteuer = 'befreit',0,$steuersatznormal)) ,ap.`steuersatz`),2), `usteuer` HAVING round(sum(round( ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)),2)),2) <> 0"
-          );
-        }
-        if($positionenkaufmaenischrunden == 1 || $positionenkaufmaenischrunden == 3) {
-          $mengevor = '';
-          $mengenach = '';
-          if($positionenkaufmaenischrunden == 3){
-            $mengevor = 'ROUND(';
-            $mengenach = ',2)';
-          }
-          if($gruppierenpositionen) {
-            if($steuerfrei){
-              return $this->app->DB->SelectArr(
-                "SELECT ap.`id`,`nummer`, ap.`bezeichnung`, ap.`artikel`, 
-                  0 as steuersatz , 
-                  round( ap.menge*" . $mengevor . "(ap.preis-(ap.preis/100*ap.rabatt))" . $mengenach . ",2) as netto, 
-                  ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)) as nettoungerundet, 
-                  if(umsatzsteuer = 'ermaessigt','ermaessigt',if(umsatzsteuer = 'befreit','befreit','normal'))  as usteuer,
-                  round( ap.menge*" . $mengevor . "(ap.preis-(ap.preis/100*ap.rabatt))" . $mengenach . ",2) as brutto
-                  " . ($mitErloes ? ' ,ap.erloes' : '') . "
-                FROM `" . $belegtyp . "_position` ap 
-                $join 
-                WHERE ap.$belegtyp = '$id'  "
-                  . ($belegtyp === 'angebot'
-                    ? " AND ap.optional!=1  AND (ap.explodiert_parent = 0 OR 0 = ifnull((SELECT id FROM angebot_position WHERE id = ap.explodiert_parent AND berechnen_aus_teile = 1 LIMIT 1),0))"
-                    : '')
-              );
-            }
-            return $this->app->DB->SelectArr(
-              "SELECT ap.`id`,`nummer`, ap.`bezeichnung`, ap.`artikel`, 
-                round(if(ifnull(ap.`steuersatz`,-1) < 0, if(umsatzsteuer = 'ermaessigt',$steuersatzermaessigt,if(umsatzsteuer = 'befreit',0,$steuersatznormal)) ,ap.`steuersatz`),2) as steuersatz , 
-                round( ap.menge*".$mengevor."(ap.preis-(ap.preis/100*ap.rabatt))".$mengenach.",2) as netto, 
-                ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)) as nettoungerundet, 
-                if(umsatzsteuer = 'ermaessigt','ermaessigt',if(umsatzsteuer = 'befreit','befreit','normal'))  as usteuer,
-                round( ap.menge*".$mengevor."(ap.preis-(ap.preis/100*ap.rabatt))*
-                (1+ round(
-                  if(ifnull(ap.`steuersatz`,-1) < 0, 
-                  if(umsatzsteuer = 'ermaessigt',$steuersatzermaessigt,
-                  if(umsatzsteuer = 'befreit',0,$steuersatznormal)
-                  ) ,ap.`steuersatz`
-                  )".$mengenach.",2)/ 100),2) as brutto
-                " . ($mitErloes ? ' ,ap.erloes' : '') . "
-              FROM `".$belegtyp."_position` ap 
-              $join 
-              WHERE ap.$belegtyp = '$id'  "
-                .($belegtyp==='angebot'
-                  ?" AND ap.optional!=1  AND (ap.explodiert_parent = 0 OR 0 = ifnull((SELECT id FROM angebot_position WHERE id = ap.explodiert_parent AND berechnen_aus_teile = 1 LIMIT 1),0))"
-                  :'')
-            );
-          }
-
-          if($steuerfrei){
-            $sql = "SELECT ap.`id`,`nummer`, ap.`bezeichnung`, ap.`artikel`, 
-            0 as steuersatz , 
-            round(
-              sum(
-                round( 
-                  ap.menge*
-                  " . $mengevor . " (ap.preis-(ap.preis/100*ap.rabatt)) " . $mengenach . "
-                  ,2
-                )
-              )
-              ,2
-            ) as netto, 
-            sum(
-              ap.menge*(ap.preis-(ap.preis/100*ap.rabatt))
-            ) as nettoungerundet, 
-            if(umsatzsteuer = 'ermaessigt','ermaessigt',if(umsatzsteuer = 'befreit','befreit','normal'))  as usteuer,
-            
-            round(
-              sum(
-                round( 
-                  ap.menge*" . $mengevor . " (ap.preis-(ap.preis/100*ap.rabatt)) " . $mengenach . "
-                  ,2
-                )
-              )
-              ,2
-            ) 
-             as brutto
-
-            FROM `".$belegtyp."_position` ap 
-            $join 
-            WHERE ap.$belegtyp = '$id'  "
-              .($belegtyp==='angebot'
-            ?" AND ap.optional!=1  AND (ap.explodiert_parent = 0 OR 0 = ifnull((SELECT id FROM angebot_position WHERE id = ap.explodiert_parent AND berechnen_aus_teile = 1 LIMIT 1),0))"
-                :'')."
-            group by `steuersatz`, 
-            `usteuer` 
-            HAVING round(sum(round( ap.menge*".$mengevor."(ap.preis-(ap.preis/100*ap.rabatt))".$mengenach.",2)),2) <> 0";
-            return $this->app->DB->SelectArr($sql);
-          }
-          if($positionenkaufmaenischrunden == 3) {
-            return $this->app->DB->SelectArr(
-              "SELECT ap.`id`,`nummer`, ap.`bezeichnung`, ap.`artikel`, 
-            round(
-              if(
-                ifnull(ap.`steuersatz`,-1) < 0, 
-                if(
-                  umsatzsteuer = 'ermaessigt',
-                  $steuersatzermaessigt,
-                  if(
-                    umsatzsteuer = 'befreit',
-                    0,
-                    $steuersatznormal
-                  )
-                ) ,
-                ap.`steuersatz`
-              ),2
-            ) as steuersatz , 
-            round(sum(round( ap.menge*".$mengevor."(ap.preis-(ap.preis/100*ap.rabatt))".$mengenach.",2)),2) as netto, 
-            sum(ap.menge*(ap.preis-(ap.preis/100*ap.rabatt))) as nettoungerundet, 
-            if(umsatzsteuer = 'ermaessigt','ermaessigt',if(umsatzsteuer = 'befreit','befreit','normal'))  as usteuer,
-            
-            round(sum(round( ap.menge*".$mengevor."(ap.preis-(ap.preis/100*ap.rabatt))".$mengenach.",2)),2)+
-            round(
-              sum(round( ap.menge*".$mengevor."(ap.preis-(ap.preis/100*ap.rabatt))".$mengenach.",2)) *
-              round(
-              if(
-                ifnull(ap.`steuersatz`,-1) < 0, 
-                if(
-                  umsatzsteuer = 'ermaessigt',
-                  $steuersatzermaessigt,
-                  if(
-                    umsatzsteuer = 'befreit',
-                    0,
-                    $steuersatznormal
-                  )
-                ) ,
-                ap.`steuersatz`
-              ),2
-            )/100
-            ,2
-            ) as brutto
-            FROM `".$belegtyp."_position` ap 
-            $join 
-            WHERE ap.$belegtyp = '$id'  "
-            .($belegtyp==='angebot'
-                ?" AND ap.optional!=1  AND (ap.explodiert_parent = 0 OR 0 = ifnull((SELECT id FROM angebot_position WHERE id = ap.explodiert_parent AND berechnen_aus_teile = 1 LIMIT 1),0))"
-                :'')."
-            group by round(
-              if(
-                ifnull(ap.`steuersatz`,-1) < 0, 
-                if(
-                  umsatzsteuer = 'ermaessigt',
-                  $steuersatzermaessigt,
-                  if(
-                    umsatzsteuer = 'befreit',
-                    0,
-                    $steuersatznormal
-                  )
-                ) ,
-                ap.`steuersatz`
-              ),2
-            ), 
-            `usteuer` HAVING round(sum(round( ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)),2)),2) <> 0"
-            );
-          }
-          return $this->app->DB->SelectArr(
-            "SELECT ap.`id`,`nummer`, ap.`bezeichnung`, ap.`artikel`, 
-            round(if(ifnull(ap.`steuersatz`,-1) < 0, if(umsatzsteuer = 'ermaessigt',$steuersatzermaessigt,if(umsatzsteuer = 'befreit',0,$steuersatznormal)) ,ap.`steuersatz`),2) as steuersatz , 
-            round(sum(round( ap.menge*".$mengevor."(ap.preis-(ap.preis/100*ap.rabatt))".$mengenach.",2)),2) as netto, 
-            sum(ap.menge*(ap.preis-(ap.preis/100*ap.rabatt))) as nettoungerundet, 
-            if(umsatzsteuer = 'ermaessigt','ermaessigt',if(umsatzsteuer = 'befreit','befreit','normal'))  as usteuer,
-            
-            round(sum(round( ap.menge*".$mengevor."(ap.preis-(ap.preis/100*ap.rabatt))".$mengenach.",2)),2) + round( round(sum(round( ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)),2)),2) *   round(if(ifnull(ap.`steuersatz`,-1) < 0, if(umsatzsteuer = 'ermaessigt',$steuersatzermaessigt,if(umsatzsteuer = 'befreit',0,$steuersatznormal)) ,ap.`steuersatz`),2)/100 ,2)
-             as brutto
-  
-            FROM `".$belegtyp."_position` ap 
-            $join 
-            WHERE ap.$belegtyp = '$id'  "
-              .($belegtyp==='angebot'
-                ?" AND ap.optional!=1  AND (ap.explodiert_parent = 0 OR 0 = ifnull((SELECT id FROM angebot_position WHERE id = ap.explodiert_parent AND berechnen_aus_teile = 1 LIMIT 1),0))"
-                :'')."
-            group by round(if(ifnull(ap.`steuersatz`,-1) < 0, if(umsatzsteuer = 'ermaessigt',$steuersatzermaessigt,if(umsatzsteuer = 'befreit',0,$steuersatznormal)) ,ap.`steuersatz`),2),
-            `usteuer` 
-            HAVING round(sum(round( ap.menge*(ap.preis-(ap.preis/100*ap.rabatt)),2)),2) <> 0"
-          );
         }
 
         if($gruppierenpositionen) {
@@ -35876,14 +35489,6 @@ function Firmendaten($field,$projekt="")
             $belegtyp, $id
           )
         );
-        $positionenkaufmaenischrunden = $this->app->erp->Projektdaten($projekt,'preisberechnung');
-        if($positionenkaufmaenischrunden) {
-          $ret = $this->steuerAusBelegArray($belegtyp, $id, $gruppierenpositionen, $ohneporto, $mitErloes);
-          if($gruppierenpositionen && $mitErloes) {
-            return $this->addErloesSteuerBeleg($ret, $belegtyp, $id);
-          }
-          return $ret;
-        }
         $steuerfrei = false;
         $funktionsname = ucfirst($belegtyp).'MitUmsatzeuer';
         if(method_exists($this, $funktionsname)) {
@@ -35895,17 +35500,9 @@ function Firmendaten($field,$projekt="")
 
         $sqlvor = '';
         $sqlnach = '';
-        if($positionenkaufmaenischrunden == 1) {
-          $sqlvor = 'round(';
-          $sqlnach = ',2)';
-        }
         $sqlvor2 = '';
         $sqlnach2 = '';
-        if($positionenkaufmaenischrunden == 3) {
-          $sqlvor2 = 'round(';
-          $sqlnach2 = ',2)';
-        }
-        
+
         $join = '';
         if($ohneporto) {
           $join = ' INNER JOIN artikel art ON ap.artikel = art AND art.porto <> 1 ';
@@ -36048,21 +35645,12 @@ function Firmendaten($field,$projekt="")
           $projekt = $gutschriftarr['projekt'];
           $kostenstelle = $this->app->DB->real_escape_string($gutschriftarr['kostenstelle']);
         }
-        $positionenkaufmaenischrunden = $this->app->erp->Projektdaten($projekt,'preisberechnung');
         $viernachkommastellen_belege = $this->app->erp->Firmendaten('viernachkommastellen_belege');
 
         $sqlvor = '';
         $sqlnach = '';
-        if($positionenkaufmaenischrunden) {
-          $sqlvor = 'round(';
-          $sqlnach = ',2)';
-        }
         $sqlvor2 = '';
         $sqlnach2 = '';
-        if($positionenkaufmaenischrunden == 3) {
-          $sqlvor2 = 'round(';
-          $sqlnach2 = ',2)';
-        }
         if($gruppierenpositionen)
         {
           $arr = $this->app->DB->SelectArr(
@@ -36223,7 +35811,6 @@ function Firmendaten($field,$projekt="")
       function GutschriftZwischensummeSteuersaetzeBrutto2($id,$art="ermaessigt")
       {
         $projekt = $this->app->DB->Select("SELECT projekt FROM gutschrift WHERE id = '$id' LIMIT 1");
-        $positionenkaufmaenischrunden = $this->app->erp->Projektdaten($projekt,"preisberechnung");
         $viernachkommastellen_belege = $this->app->erp->Firmendaten('viernachkommastellen_belege');
 
         $sqlvor = '';
@@ -36238,14 +35825,12 @@ function Firmendaten($field,$projekt="")
           $ermaessigt_summe = $summe*$this->GetSteuersatzErmaessigt(true,$id,"gutschrift");
         else
           $ermaessigt_summe = $summe*$this->GetSteuersatzNormal(true,$id,"gutschrift");
-        if($positionenkaufmaenischrunden == 1 || $positionenkaufmaenischrunden == 3)return round($ermaessigt_summe, 2);
         return $ermaessigt_summe;
       }
 
       function BelegZwischensummeSteuersaetzeBrutto2($id,$typ="",$art="ermaessigt")
       {
         $projekt = $this->app->DB->Select("SELECT projekt FROM $typ WHERE id = '$id' LIMIT 1");
-        $positionenkaufmaenischrunden = $this->app->erp->Projektdaten($projekt,"preisberechnung");
         $viernachkommastellen_belege = $this->app->erp->Firmendaten('viernachkommastellen_belege');
 
         $sqlvor = '';
@@ -36259,7 +35844,6 @@ function Firmendaten($field,$projekt="")
           $ermaessigt_summe = $summe*$this->GetSteuersatzErmaessigt(true,$id,$typ);
         else
           $ermaessigt_summe = $summe*$this->GetSteuersatzNormal(true,$id,$typ);
-        if($positionenkaufmaenischrunden == 1 || $positionenkaufmaenischrunden == 3)return round($ermaessigt_summe, 2);
         return $ermaessigt_summe;
       }
 
