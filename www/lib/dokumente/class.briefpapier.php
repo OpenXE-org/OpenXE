@@ -690,17 +690,24 @@ class Briefpapier extends SuperFPDF {
     Lazy mapping for compatibility with DocumentDataService
   */
 
-  public function addItem($rdata){
-    $rdata['belegposition'] = $rdata['id'];
-    $rdata['currency'] = $rdata['waehrung'];
-    $rdata['amount'] = $rdata['menge'];
-    $rdata['price'] = $rdata['preis_basis'];
-    $rdata['tprice'] = $rdata['umsatz_netto_gesamt'];
-    $rdata['tax'] = $rdata['umsatzsteuer'];
-    $rdata['itemno'] = $rdata['nummer'];
-    $rdata['desc'] = $rdata['beschreibung'];
-    $rdata['unit'] = $rdata['einheit'];
-    $rdata['name'] = $rdata['bezeichnung'];
+  public function addItem($rdata){  
+    $map = array(
+        'belegposition' => 'id',
+        'currency' => 'waehrung',
+        'amount' => 'menge',
+        'price' => 'preis_basis',
+        'tprice' => 'umsatz_netto_gesamt',
+        'tax' => 'umsatzsteuer',
+        'itemno' => 'nummer',
+        'desc' => 'beschreibung',
+        'unit' => 'einheit',
+        'name' => 'bezeichnung'
+    );
+    foreach ($map as $key => $value) {
+        if (isset($rdata[$value])) {
+            $rdata[$key] = $rdata[$value];
+        }
+    }
     $this->items[] = $rdata;
   }
 
