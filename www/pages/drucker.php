@@ -63,6 +63,7 @@ class Drucker extends GenDrucker {
         $count = 'SELECT COUNT(id) FROM drucker';
         break;
       case 'drucker_spooler':
+        $id = filter_var($id, FILTER_VALIDATE_INT) ?: 0;
         $allowed['drucker'] = array('spooler');
 
         // START EXTRA checkboxen
@@ -83,6 +84,10 @@ class Drucker extends GenDrucker {
         $datecols = array(0);
 
         $menu = "<table cellpadding=0 cellspacing=0><tr><td nowrap>" . "<a href=\"index.php?module=drucker&action=spoolerdownload&id=%value%\">" . "<img src=\"themes/{$this->app->Conf->WFconf['defaulttheme']}/images/download.svg\" border=\"0\"></a>" . "&nbsp;" . "<a href=\"#\" onclick=DeleteDialog(\"index.php?module=drucker&action=spoolerdelete&id=%value%\");>" . "<img src=\"themes/{$this->app->Conf->WFconf['defaulttheme']}/images/delete.svg\" border=\"0\"></a>" . "&nbsp;</td></tr></table>";
+
+        if($this->canReprint($id)) {
+          $menu = '<input type="checkbox" form="spooler-reprint" name="selection[]" value="%value%" aria-label="Auftrag %value% ausw&auml;hlen" style="float:left">' . $menu;
+        }
 
         // SQL statement
         $sql = "SELECT SQL_CALC_FOUND_ROWS d.id, DATE_FORMAT(d.zeitstempel,'%d.%m.%Y %H:%i:%s'), if(d.filename!='',d.filename,'Kein Dateiname vorhanden'), a.name,if(d.gedruckt=1,'ja','') as gedruckt,
@@ -433,6 +438,62 @@ class Drucker extends GenDrucker {
     $this->app->Location->execute('index.php?module=drucker&action=list');
   }
 
+  private function canReprint($id)
+  {
+    return $id > 0
+      && $this->app->erp->RechteVorhanden('drucker', 'spooler')
+      && $this->app->erp->RechteVorhanden('drucker', 'spoolerdownload')
+      && $this->app->erp->RechteVorhanden('drucker', 'testseite')
+      && $this->app->DB->Select("SELECT id FROM drucker WHERE id=$id AND aktiv=1 AND anbindung='NetworkPrinter'");
+  }
+
+  private function reprintSelection($id, $selection)
+  {
+    if(!is_array($selection) || !$selection || count($selection) > 100) {
+      return 'Bitte 1 bis 100 Auftr&auml;ge auf dieser Seite ausw&auml;hlen.';
+    }
+    $jobs = [];
+    foreach($selection as $value) {
+      if(!is_string($value) || !ctype_digit($value) || (int)$value < 1 || (string)(int)$value !== $value) {
+        return 'Ung&uuml;ltige Auswahl. Kein Auftrag gesendet.';
+      }
+      $jobs[(int)$value] = true;
+    }
+    $printer = $this->loadPrinterModul('NetworkPrinter', $id);
+    if(!$printer) {
+      return 'Druckermodul nicht verf&uuml;gbar.';
+    }
+    $accepted = 0;
+    $errors = [];
+    foreach(array_keys($jobs) as $job) {
+      $file = false;
+      try {
+        $content = $this->app->DB->Select("SELECT content FROM drucker_spooler WHERE id=$job AND drucker=$id");
+        $pdf = base64_decode((string)$content, true);
+        if(!$pdf || strncmp($pdf, '%PDF-', 5) !== 0 || strpos($pdf, '%%EOF') === false) {
+          $errors[] = "#$job: Original-PDF fehlt oder ist ung&uuml;ltig.";
+          continue;
+        }
+        $file = tempnam($this->app->erp->GetTMP(), 'reprint_');
+        if(!$file || file_put_contents($file, $pdf) !== strlen($pdf)) {
+          $errors[] = "#$job: PDF konnte nicht gespeichert werden.";
+        } elseif($printer->printDocument($file, 1)) {
+          $accepted++;
+        } else {
+          $errors[] = "#$job: Druck fehlgeschlagen. Bei 2-up auch das vorherige Label pr&uuml;fen.";
+        }
+      } catch(\Throwable $e) {
+        $errors[] = "#$job: Fehler beim Nachdruck.";
+      } finally {
+        if($file && is_file($file)) {
+          unlink($file);
+        }
+      }
+    }
+    return "Vom Druckermodul angenommen: $accepted von " . count($jobs)
+      . ". Bei 2-up kann ein Label auf das zweite warten. " . implode(' ', $errors);
+  }
+
   public function DruckerSpooler()
   {
     $this->DruckerMenu();
@@ -442,6 +503,28 @@ class Drucker extends GenDrucker {
       'TAB1',
       "<div class=\"info\">Hinweis: Die Druckeraufträge werden automatisch nach 10 Tagen gelöscht.</div>"
     );
+
+    $id = filter_var($id, FILTER_VALIDATE_INT) ?: 0;
+    $allowed = $this->canReprint($id);
+    $post = $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reprint']);
+    if($allowed) {
+      $session = $this->app->Container->get('Session');
+      $key = 'spooler_reprint_' . $id;
+      if($post) {
+        $message = $session->isCsrfTokenValid($key, $_POST['csrf'] ?? '', true)
+          ? $this->reprintSelection($id, $_POST['selection'] ?? [])
+          : 'Formular abgelaufen. Bitte erneut ausw&auml;hlen.';
+        $this->app->Tpl->Add('TAB1', '<div class="info">' . $message . '</div>');
+      }
+      $token = htmlspecialchars($session->createCsrfToken($key), ENT_QUOTES, 'UTF-8');
+      \Xentral\Components\Http\Session\SessionHandler::commitSession($session);
+      $this->app->Tpl->Add('TAB1', '<form id="spooler-reprint" method="post" action="index.php?module=drucker&amp;action=spooler&amp;id='.$id.'">
+        <input type="hidden" name="csrf" value="'.$token.'">
+        <button type="submit" name="reprint" value="1">Auswahl erneut drucken</button>
+        Je eine Kopie der markierten PDFs dieser Seite (max. 100).</form>');
+    } elseif($post) {
+      $this->app->Tpl->Add('TAB1', '<div class="error">Keine Berechtigung oder Netzwerkdrucker inaktiv.</div>');
+    }
 
     $this->app->YUI->TableSearch('TAB1','drucker_spooler', 'show','','',basename(__FILE__), __CLASS__);
     $this->app->Tpl->Add('TAB1',"<center>
