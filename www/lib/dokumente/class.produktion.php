@@ -188,11 +188,11 @@ class ProduktionPDF extends BriefpapierCustom {
         sprintf(
             "SELECT
                 p.id,
-                a.nummer as itemno,
-                a.name_de as name,
+                a.nummer,
+                a.name_de as bezeichnung,
                 a.hersteller,
                 a.herstellernummer,
-                TRIM(pp.menge)+0 as amount,
+                TRIM(pp.menge)+0 as menge,
                 '' as steuersatz_ermaessigt,
                 DATE_FORMAT(datum,'%%Y%%m%%d') as datum                             
             FROM 

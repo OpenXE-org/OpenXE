@@ -170,10 +170,10 @@ class LieferantengutschriftPDF extends BriefpapierCustom {
         sprintf(
             "SELECT 
                 ks.id,
-                a.nummer as itemno,
-                ks.beschreibung as `desc`,
+                a.nummer,
+                ks.beschreibung,
                 ksp.menge,
-                ".$this->app->erp->FormatMengeFuerFormular("ksp.menge")." as amount,
+                ".$this->app->erp->FormatMengeFuerFormular("ksp.menge")." as menge,
                 preis as preis,
                 preis as price,
                 a.name_de AS name,
@@ -197,7 +197,7 @@ class LieferantengutschriftPDF extends BriefpapierCustom {
             $value['preis'] = 0;
         }       
         $this->addItem($value);
-        $netto_gesamt = $value['menge'] * ($value['preis'] - ($value['preis'] / 100 * $value['rabatt']));
+        $netto_gesamt = $value['menge_calc'] * ($value['preis'] - ($value['preis'] / 100 * $value['rabatt']));
         $summe = $summe + $netto_gesamt;
         if (!isset($summen[$value['steuersatz']])) {
             $summen[$value['steuersatz']] = 0;

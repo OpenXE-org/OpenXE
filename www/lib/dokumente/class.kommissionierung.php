@@ -174,16 +174,16 @@ class KommissionierungPDF extends BriefpapierCustom {
         sprintf(
             "SELECT 
                 ks.id,
-                a.nummer as itemno,
-                ".$lagerplatztext." as `desc`,
-                ".$this->app->erp->FormatMengeFuerFormular("ksp.menge")." as amount,
+                a.nummer,
+                ".$lagerplatztext." as `beschreibung`,
+                ".$this->app->erp->FormatMengeFuerFormular("ksp.menge")." as menge,
                 a.name_de AS name,
                 a.hersteller,
                 a.herstellernummer,
                 ksp.artikelnummerkunde,
                 a.gewicht,
                 '' as steuersatz_ermaessigt,
-                DATE_FORMAT(zeitstempel,'%%Y%%m%%d') as datum               
+                DATE_FORMAT(zeitstempel,'%%Y%%m%%d') as datum
             FROM 
                 kommissionierung ks
             INNER JOIN kommissionierung_position ksp ON ks.id = ksp.kommissionierung

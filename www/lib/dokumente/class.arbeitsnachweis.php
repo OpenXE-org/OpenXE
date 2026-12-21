@@ -82,7 +82,7 @@ class ArbeitsnachweisPDF extends Briefpapier {
     {
       for($reihen=0;$reihen<6;$reihen++)
       {
-        $this->addItem(array('amount'=>"",'itemno'=>"",'desc'=>"________________________________________________________",
+        $this->addItem(array('menge'=>"",'nummer'=>"",'beschreibung'=>"________________________________________________________",
               "name"=>'',"person"=>''));
       }
     } else {
@@ -117,7 +117,7 @@ class ArbeitsnachweisPDF extends Briefpapier {
         $value[beschreibung] .="\r\nDatum: ".date('d.m.Y',strtotime($value[datum]))." Uhrzeit: ".$value['von']." bis ".$value[bis];
 
 
-        $this->addItem(array('amount'=>$value[menge],'itemno'=>$value[ort],'desc'=>$value[bemerkung],'desc'=>ltrim($value[beschreibung]),'artikel'=>$value[artikel],
+        $this->addItem(array('menge'=>$value[menge],'nummer'=>$value[ort],'beschreibung'=>ltrim($value[beschreibung])." ".$value[bemerkung],'artikel'=>$value[artikel],
               "name"=>$value[bezeichnung],"person"=>$adr_name));
       }
     }
