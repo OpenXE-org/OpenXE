@@ -239,7 +239,10 @@ class GutschriftPDF extends BriefpapierCustom {
     foreach($belegData['positionen'] as $key=>$value)
     {
       // negative Darstellung bei Stornorechnung
-      if($stornorechnung) $value['preis'] = $value['preis'] *-1;
+      if($stornorechnung) {
+          $value['preis'] = $value['preis'] *-1;
+          $value['preis_basis'] = $value['preis_basis'] *-1;
+      }
 
       if(!$this->app->erp->Export($land))
       {

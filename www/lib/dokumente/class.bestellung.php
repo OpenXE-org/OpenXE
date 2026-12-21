@@ -225,6 +225,7 @@ class BestellungPDF extends BriefpapierCustom {
       if($value['vpe'] > 1 && is_numeric($value['vpe'])) {
         $value['beschreibung'] = $value['beschreibung']."\n".$this->app->erp->Beschriftung('dokument_bestellung_mengeinvpe').': '.$value['vpe'];
         $value['preis'] = $value['preis']*$value['menge']/($value['menge'] / $value['vpe']);
+        $value['preis_basis'] = $value['preis_basis']*$value['menge']/($value['menge'] / $value['vpe']);
         $value['menge'] = round($value['menge'] / $value['vpe'],2);
         $value['einheit'] = "VPE";
 	  }
@@ -238,6 +239,7 @@ class BestellungPDF extends BriefpapierCustom {
 
       if($this->bestellungohnepreis) {
         $value['preis'] = null;
+        $value['preis_basis'] = null;
       }
   
       if($value['waehrung']!='' && $value['waehrung']!=$this->waehrung){

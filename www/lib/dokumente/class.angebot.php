@@ -304,6 +304,7 @@ class AngebotPDF extends BriefpapierCustom {
       if($value['textalternativpreis']!="")
       {
           $value['preis']=$value['textalternativpreis'];
+          $value['preis_basis']=$value['textalternativpreis'];
           $value['ohnepreis'] = 2;
           $value['nicht_einrechnen'] = true;
           $value['umsatzsteuer'] = 'hidden';
