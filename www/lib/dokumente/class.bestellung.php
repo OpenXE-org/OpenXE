@@ -37,9 +37,6 @@ class BestellungPDF extends BriefpapierCustom {
 
   function GetBestellung($id)
   {
-    $belegData = $this->app->erp->GetBelegData('bestellung', (int)$id);
-    $this->rabatt=$belegData['rabatt_vorhanden'];
-
     $this->doctypeid = $id;
     $briefpapier_bearbeiter_ausblenden = $this->app->erp->Firmendaten('briefpapier_bearbeiter_ausblenden');
     $this->setRecipientLieferadresse($id,"bestellung");
@@ -54,6 +51,25 @@ class BestellungPDF extends BriefpapierCustom {
             LIMIT 1"
     );
     extract($data,EXTR_OVERWRITE);
+    $adresse = $data['adresse'];
+    $sprache = $data['sprache'];
+    $angebot = $data['angebot'];
+    $ustid = $data['ustid'];
+    $projekt = $data['projekt'];
+    $keineartikelnummern = $data['keineartikelnummern'];
+    $bestellbestaetigung = $data['bestellbestaetigung'];
+    $artikelnummerninfotext = $data['artikelnummerninfotext'];
+    $einkaeufer = $data['einkaeufer'];
+    $belegnr = $data['belegnr'];
+    $freitext = $data['freitext'];
+    $bodyzusatz = $data['bodyzusatz'];
+    $ohne_briefpapier = $data['ohne_briefpapier'];
+    $abweichendebezeichnung = $data['abweichendebezeichnung'];
+    $bestellungohnepreis = $data['bestellungohnepreis'];
+    $kundennummer = $data['kundennummer'];
+    $datum = $data['datum'];
+    $datum2 = $data['datum2'];
+    $lieferantennummer = $data['lieferantennummer'];
 
     $this->bestellungohnepreis=$data['bestellungohnepreis'];
 
@@ -156,6 +172,7 @@ class BestellungPDF extends BriefpapierCustom {
     }
 
     if(!$this->app->erp->BestellungMitUmsatzeuer($id) && $ustid!='' ) {
+      //$steuer = "\nSteuerfreie innergemeinschaftliche Lieferung. Ihre USt-IdNr. $ustid Land: $land";
       $this->ust_befreit=true;
       if($keinsteuersatz!='1') {
         $steuer = $this->app->erp->Beschriftung('eu_lieferung_vermerk');
@@ -194,42 +211,89 @@ class BestellungPDF extends BriefpapierCustom {
             "body"=>$body,
             "footer"=>$footer));
     }
-
-    foreach($belegData['positionen'] as $key=>$value) {
+    $artikel = $this->app->DB->SelectArr(
+      "SELECT bp.*, art.ean AS artean, art.nummer AS artnummer, art.herstellernummer AS artherstellernummer, 
+       art.einheit as arteinheit, art.hersteller AS arthersteller
+        FROM bestellung_position AS bp 
+        LEFT JOIN artikel AS art ON bp.artikel = art.id
+        WHERE bp.bestellung='$id' 
+        ORDER By bp.sort"
+    );
+    if(empty($artikel)) {
+      $artikel = [];
+    }
+    $steuersatzV = $this->app->erp->GetSteuersatzNormal(false,$id,'bestellung');
+    $steuersatzR = $this->app->erp->GetSteuersatzErmaessigt(false,$id,'bestellung');
+    $gesamtsteuern = 0;
+    $mitumsatzsteuer = $this->app->erp->BestellungMitUmsatzeuer($id);
+    //$waehrung = $this->app->DB->Select("SELECT waehrung FROM bestellung_position WHERE bestellung='$id' LIMIT 1");
+    $summe = 0;
+    foreach($artikel as $key=>$value) {
       $lieferdatum = $this->app->String->Convert($value['lieferdatum'],'%1-%2-%3','%3.%2.%1');
 
       if($lieferdatum==='00.00.0000') {
         $lieferdatum ='';
+      }//$this->app->erp->Beschriftung("dokument_lieferdatum_sofort");
+
+      if($value['umsatzsteuer'] !== 'ermaessigt' && $value['umsatzsteuer'] !== 'befreit') {
+        $value['umsatzsteuer'] = 'normal';
       }
+      $tmpsteuersatz = null;
+      $tmpsteuertext = null;
+      $this->app->erp->GetSteuerPosition('bestellung', $value['id'],$tmpsteuersatz, $tmpsteuertext);
+      if($value['steuersatz'] === null || $value['steuersatz'] < 0) {
+        if($value['umsatzsteuer'] === 'ermaessigt') {
+          $value['steuersatz'] = $steuersatzR;
+        }
+        elseif($value['umsatzsteuer'] === 'befreit') {
+          $value['steuersatz'] = 0;
+        }else{
+          $value['steuersatz'] = $steuersatzV;
+        }
+        if($tmpsteuersatz !== null) {
+          $value['steuersatz'] = $tmpsteuersatz;
+        }
+      }
+      if($tmpsteuertext && !$value['steuertext']) {
+        $value['steuertext'] = $tmpsteuertext;
+      }
+      if(!$mitumsatzsteuer) {
+        $value['steuersatz'] = 0;
+      }
+      //	if(!$this->app->erp->BestellungMitUmsatzeuer($id)) $value[umsatzsteuer] = ""; 
 
       $ohne_artikeltext = $this->app->DB->Select("SELECT ohne_artikeltext FROM ".$this->table." WHERE id='".$this->id."' LIMIT 1");
       if($ohne_artikeltext=='1') {
         $value['beschreibung']='';
       }
 
+      $value['artikelnummer']= $value['artnummer'];// $this->app->DB->Select("SELECT nummer FROM artikel WHERE id='".$value['artikel']."' LIMIT 1");
       if($artikelnummerninfotext) {
-        if(!empty($value['bestellnummer'])){
+        if($value['bestellnummer']!=''){
           $value['beschreibung'] = $value['beschreibung'] . "\n" . $this->app->erp->Beschriftung('dokument_bestellung_bestellnummer') . ': ' . $value['bestellnummer'];
         }
-        $value['bestellnummer'] = $value['artikelnummer'];
-      } else if($keineartikelnummern == 1) {
-        // Do not print internal article number in description; keep supplier order number in itemno
-        $value['artikelnummer'] = $value['bestellnummer'];
+        $value['bestellnummer']=$value['artikelnummer'];
+      } else if($keineartikelnummern==1) {
+        $value['artnummer'] = $value['bestellnummer'];
       }
       else {
-        if(!empty($value['artikelnummer'])){
+        if($value['artikelnummer']!=''){
           $value['beschreibung'] = $value['beschreibung'] . "\n" . $this->app->erp->Beschriftung('dokument_bestellung_unsereartikelnummer') . ': ' . $value['artikelnummer'];
         }
       }
 
       if($value['vpe'] > 1 && is_numeric($value['vpe'])) {
         $value['beschreibung'] = $value['beschreibung']."\n".$this->app->erp->Beschriftung('dokument_bestellung_mengeinvpe').': '.$value['vpe'];
+ 				//umschalbar in der Zukunft
         $value['preis'] = $value['preis']*$value['menge']/($value['menge'] / $value['vpe']);
         $value['menge'] = round($value['menge'] / $value['vpe'],2);
         $value['einheit'] = "VPE";
-	  }
+			}
       elseif((String)$value['einheit'] === '') {
-        $value['einheit'] = $this->app->erp->Firmendaten('artikeleinheit_standard');
+        $value['einheit'] = $value['arteinheit'];// $this->app->DB->Select("SELECT einheit FROM artikel WHERE id = '".$value['artikel']."' LIMIT 1");
+        if((String)$value['einheit'] === '') {
+          $value['einheit'] = $this->app->erp->Firmendaten('artikeleinheit_standard');
+        }
       }
 
       if($value['beschreibung']!='') {
@@ -245,6 +309,8 @@ class BestellungPDF extends BriefpapierCustom {
       }
 
       $value['menge'] = (float)$value['menge'];
+      $value['herstellernummer'] = $value['artherstellernummer'];// $this->app->DB->Select("SELECT herstellernummer FROM artikel WHERE id='".$value['artikel']."' LIMIT 1");
+      $value['hersteller'] = $value['arthersteller'];//$this->app->DB->Select("SELECT hersteller FROM artikel WHERE id='".$value['artikel']."' LIMIT 1");
 
       $this->addItem(
         array(
@@ -304,29 +370,35 @@ class BestellungPDF extends BriefpapierCustom {
           "name"=>$value['bezeichnunglieferant']
         )
       );
+            
+      $netto_gesamt = $value['menge']*$value['preis'];
+      $summe += $netto_gesamt;
+      if(!isset($summen[$value['steuersatz']])) {
+        $summen[$value['steuersatz']] = 0;
+      }
+      $summen[$value['steuersatz']] += ($netto_gesamt/100)*$value['steuersatz'];
+      $gesamtsteuern +=($netto_gesamt/100)*$value['steuersatz'];
     }
-
+/*
+    $summe = $this->app->DB->Select("SELECT SUM(menge*preis) FROM bestellung_position WHERE bestellung='$id'");
+    $summeV = $this->app->DB->Select("SELECT SUM(menge*preis) FROM bestellung_position WHERE bestellung='$id' AND (umsatzsteuer='normal' || umsatzsteuer='') ")/100 * $this->app->erp->GetSteuersatzNormal(false,$id,"bestellung");
+    $summeR = $this->app->DB->Select("SELECT SUM(menge*preis) FROM bestellung_position WHERE bestellung='$id' AND umsatzsteuer='ermaessigt'")/100 * $this->app->erp->GetSteuersatzErmaessigt(false,$id,"bestellung");
+*/
     if($this->bestellungohnepreis!=1)
     {
-      // Apply canonical amounts from central DocumentDataService
-      $summe = (float)$belegData['summen']['line_extension_amount'];
-      $gesamtsumme = (float)$belegData['summen']['tax_inclusive_amount'];
-      $gesamtsteuern = (float)$belegData['summen']['tax_total_amount'];
-      if (!empty($belegData['summen_nach_steuersatz'])) {
-          $summen = $belegData['summen_nach_steuersatz'];
-      }
-
       if($this->app->erp->BestellungMitUmsatzeuer($id))
       {
         $this->setTotals(
-          array('totalArticles'=>$summe,'total'=>($gesamtsumme != 0 ? $gesamtsumme : ($summe + $gesamtsteuern)),'summen'=>$summen,'totalTaxV'=>0,'totalTaxR'=>0)
+          array('totalArticles'=>$summe,'total'=>$summe + $gesamtsteuern,'summen'=>$summen,'totalTaxV'=>0,'totalTaxR'=>0)
         );
+        //$this->setTotals(array("totalArticles"=>$summe,"total"=>$summe + $summeV + $summeR,"totalTaxV"=>$summeV,"totalTaxR"=>$summeR));
       } else{
-        $this->setTotals(array('totalArticles' => $summe, 'total' => ($gesamtsumme != 0 ? $gesamtsumme : $summe)));
+        $this->setTotals(array('totalArticles' => $summe, 'total' => $summe));
       }
     }
 
     /* Dateiname */
+    //$tmp_name = str_replace([' ','.'],'', trim($this->recipient['enterprise']));
     $this->filename = $datum2.'_BE'.$belegnr.'.pdf';
     $this->setBarcode($belegnr);
   }
