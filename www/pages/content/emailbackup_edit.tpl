@@ -254,6 +254,37 @@
 									</tr>
 								</table>
 							</fieldset>
+							<fieldset>
+								<legend>{|E-Rechnungseingang (GoBD)|}</legend>
+								<table width="100%" border="0" class="mkTableFormular">
+									<tr>
+										<td width="200">{|E-Rechnungen automatisch abrufen|}:</td>
+										<td>
+											<input type="checkbox" name="erechnung_import" value="1" [ERECHNUNG_IMPORT]>
+											<i>{|Importiert eingehende XRechnung-/ZUGFeRD-Anh&auml;nge GoBD-gesch&uuml;tzt als Verbindlichkeit|}</i>
+										</td>
+									</tr>
+									<tr>
+										<td>{|IMAP-Zielordner (verarbeitet)|}:</td>
+										<td>
+											<input type="text" name="erechnung_ordner" value="[ERECHNUNG_ORDNER]" size="40" placeholder="z.B. INBOX.Verarbeitet">
+										</td>
+									</tr>
+									<tr>
+										<td>{|Standardprojekt (Verbindlichkeit)|}:</td>
+										<td>
+											<input type="text" id="erechnung_projekt" name="erechnung_projekt" value="[ERECHNUNG_PROJEKT]" size="40">
+										</td>
+									</tr>
+									<tr>
+										<td>{|Original-E-Mail (.eml) archivieren|}:</td>
+										<td>
+											<input type="checkbox" name="erechnung_save_eml" value="1" [ERECHNUNG_SAVE_EML]>
+											<i>{|Speichert zus&auml;tzlich die unver&auml;nderte E-Mail GoBD-gesch&uuml;tzt an der Verbindlichkeit|}</i>
+										</td>
+									</tr>
+								</table>
+							</fieldset>
 						</div>
 					</div>
 				</div>
