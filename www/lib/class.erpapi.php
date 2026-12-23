@@ -4088,10 +4088,8 @@ title: 'Abschicken',
       $text = str_replace('{SOLLMITSKONTO}',$this->formatMoney($soll-$skonto,$waehrung),$text);
       $text = str_replace('{SKONTOBETRAG}',$this->formatMoney((float)$skonto,$waehrung),$text);
 
-//      $summe_normal = $this->BelegZwischensummeSteuersaetzeBrutto2($id,$type,"normal");
-//      $summe_ermaessigt = $this->BelegZwischensummeSteuersaetzeBrutto2($id,$type,"ermaessigt");
-
-      echo("BelegZwischensummeSteuersaetzeBrutto2 is removed");
+      $summe_normal = $this->BelegZwischensummeSteuersaetzeBrutto2($id,$type,"normal");
+      $summe_ermaessigt = $this->BelegZwischensummeSteuersaetzeBrutto2($id,$type,"ermaessigt");
 
       $text = str_replace('{STEUERNORMAL}',$this->formatMoney($normal,$waehrung),$text);
       $text = str_replace('{GESAMTNETTO}',$this->formatMoney(($summe_normal/((100+$normal)/100))+($summe_ermaessigt/((100+$ermaessigt)/100)),$waehrung),$text);
@@ -34510,6 +34508,11 @@ function Firmendaten($field,$projekt="")
         return $newarr;
       }
       
+      function BelegZwischensummeSteuersaetzeBrutto2($id,$typ="",$art="ermaessigt")
+      {
+        echo("BelegZwischensummeSteuersaetzeBrutto2 is a stub");
+      }
+
       function RechnungNeuberechnen($id)
       {
         $this->ANABREGSNeuberechnen($id,"rechnung");
