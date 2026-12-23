@@ -73,7 +73,7 @@ final class PaymentMethodService
                 'auto_payed_liability' => (int)$paymentMethod->isAutoPayedLiability(),
                 'payment_behavior'     => $paymentMethod->getPaymentBehavior(),
                 'UNTDID4461'           => $paymentMethod->getUNTDID4461(),
-                'konto'                => $paymentMethod->konto()
+                'konto'                => $paymentMethod->getKonto()
             ]
         );
 

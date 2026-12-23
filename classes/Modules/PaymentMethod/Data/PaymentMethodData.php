@@ -84,8 +84,8 @@ final class PaymentMethodData
         string $text,
         ?array $settings = [],
         bool $deleted = false,
-        $UNTDID4461 = null,
-        $konto = null,
+        $UNTDID4461 = '',
+        $konto = 0,
     ) {
         self::ensureBehavior($paymentBehavior);
         $this->setName($name);

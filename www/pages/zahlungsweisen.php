@@ -1002,7 +1002,7 @@ class Zahlungsweisen {
             $paymentMethod->setAutoPayedLiability((bool)$input['automatischbezahltverbindlichkeit']);
             $paymentMethod->setPaymentBehavior($input['verhalten']);
             $paymentMethod->setUNTDID4461($input['UNTDID4461']);
-            $paymentMethod->setkonto($input['konto']);
+            $paymentMethod->setkonto((int) $input['konto']);
             $this->service->update($paymentMethod);
 
             if($input['aktiv'] == 1){
