@@ -13,10 +13,10 @@
         <form action="" method="post">   
             [FORMHANDLEREVENT]
             <div class="row">
-	        	<div class="row-height">
-	        		<div class="col-xs-12 col-md-12 col-md-height">
-	        			<div class="inside inside-full-height">
-	        				<fieldset>
+                <div class="row-height">
+                    <div class="col-xs-12 col-md-12 col-md-height">
+                        <div class="inside inside-full-height">
+                            <fieldset>
                                 <legend>{|Gruppe|}</legend><i>Gruppe f&uuml;r die Zuordnung zu Preislisten, Onlineshop-Preislisten oder Adressgruppen</i>
                                 <table width="100%" border="0" class="mkTableFormular">
                                     <tr>
@@ -56,9 +56,9 @@
                                             {|Art|}:
                                         </td>
                                         <td>                                           
-                            				<select name="art" id="art">
-                            				    [ARTSELECT]
-                        					</select>                                                                                      
+                                            <select name="art" id="art">
+                                                [ARTSELECT]
+                                            </select>                                                                                      
                                         </td>
                                     </tr>
                                     <tr>
@@ -69,12 +69,23 @@
                                             <input type="text" name="projekt" id="projekt" value="[PROJEKT]" size="20">
                                         </td>
                                     </tr>
-                                     <tr>
+                                    <tr>
+                                        <td>
+                                            {|Rechnungstyp|}:
+                                        </td>
+                                        <td>
+                                            <select name="rechnungstyp" id="rechnungstyp">
+                                                [RECHNUNGSTYP_SELECT]
+                                            </select>
+                                        </td>
+                                    </tr>
+                                    <tr>
                                         <td>
                                             {|Smarty Template für XML-Rechnung|}:
                                         </td>
                                         <td>
                                             <input type="text" name="rechnung_smarty_template" id="rechnung_smarty_template" value="[RECHNUNG_SMARTY_TEMPLATE]" size="20">
+                                            <i>Nur falls nicht das OpenXE-Standard XRechnung-Template verwendet werden soll</i>
                                         </td>
                                     </tr>
                                     <tr [PREISGRUPPEHIDDEN]>
@@ -128,15 +139,15 @@
                                 </table>
                             </fieldset>            
                         </div>
-               		</div>
-               	</div>	
+                       </div>
+                   </div>    
             </div>
             <!-- Example for 2nd row            
             <div class="row">
-	        	<div class="row-height">
-	        		<div class="col-xs-12 col-md-12 col-md-height">
-	        			<div class="inside inside-full-height">
-	        				<fieldset>
+                <div class="row-height">
+                    <div class="col-xs-12 col-md-12 col-md-height">
+                        <div class="inside inside-full-height">
+                            <fieldset>
                                 <legend>{|Another legend|}</legend>
                                 <table width="100%" border="0" class="mkTableFormular">
                                     <tr>
@@ -759,8 +770,8 @@
                                 </table>
                             </fieldset>            
                         </div>
-               		</div>
-               	</div>	
+                       </div>
+                   </div>    
             </div> -->
             <input type="submit" name="submit" value="Speichern" style="float:right"/>
         </form>
@@ -771,18 +782,18 @@
         <form action="" method="post">   
             [FORMHANDLEREVENT]
             <div class="row">
-            	<div class="row-height">
-            		<div class="col-xs-12 col-md-12 col-md-height">
-            			<div class="inside inside-full-height">
-            				<fieldset>
+                <div class="row-height">
+                    <div class="col-xs-12 col-md-12 col-md-height">
+                        <div class="inside inside-full-height">
+                            <fieldset>
                                 <legend>{|...|}</legend>
                                 <table width="100%" border="0" class="mkTableFormular">
                                     ...
                                 </table>
                             </fieldset>            
                         </div>
-               		</div>
-               	</div>	
+                       </div>
+                   </div>    
             </div>
             <input type="submit" name="submit" value="Speichern" style="float:right"/>
         </form>

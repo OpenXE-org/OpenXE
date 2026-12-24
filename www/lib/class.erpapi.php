@@ -29288,6 +29288,18 @@ function Firmendaten($field,$projekt="")
         return 0;
       }
 
+      function GetXMLRechnungstypen()
+      {
+        return (
+            array( 
+                1 => 'XML',
+                2 => 'XML mit Infoblatt PDF',
+                0 => 'PDF',
+//                3 => 'PDF mit XML hybrid'
+            )
+        );
+      }
+
       function BelegFreigabe($beleg,$id)
       {
         if($id <= 0 || empty($beleg)) {

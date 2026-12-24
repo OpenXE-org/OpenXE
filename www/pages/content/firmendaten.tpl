@@ -853,6 +853,7 @@
 							<tr><td>Steuerspalte ausblenden:</td><td><input type="checkbox" name="steuerspalteausblenden" [STEUERSPALTEAUSBLENDEN]></td></tr>
 							<tr><td>Immer Netto Rechnungen:</td><td><input type="checkbox" id="immernettorechnungen" name="immernettorechnungen" [IMMERNETTORECHNUNGEN]></td></tr>
 							<tr><td>Immer Brutto Rechnungen:</td><td><input type="checkbox" id="immerbruttorechnungen" name="immerbruttorechnungen" [IMMERBRUTTORECHNUNGEN]></td></tr>
+							<tr><td>Rechnungstyp:</td><td><select name="rechnungstyp">[RECHNUNGSTYP_SELECT]</select></td><td><i>Grundeinstellung, kann über die Gruppe der Adresse modifiziert werden</i></td></tr>
 							<tr><td>Belege mit 4 Nachkommastellen:</td><td><input type="checkbox" name="viernachkommastellen_belege" [VIERNACHKOMMASTELLEN_BELEGE]></td></tr>
 							<tr><td>Standard Zahlungsweise Kunde:</td><td><select name="zahlungsweise">[ZAHLUNGSWEISE]</select></td></tr>
 							<tr><td>Standard Zahlungsweise Lieferant:</td><td><select name="zahlungsweiselieferant">[ZAHLUNGSWEISELIEFERANT]</select></td></tr>

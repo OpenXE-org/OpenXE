@@ -1051,6 +1051,7 @@ class Firmendaten  {
 			'schnellanlegen',
 			'bestellvorschlaggroessernull',
 			'immernettorechnungen',
+			'rechnungstyp',
 			'rechnung_header',
 			'rechnung_footer',
             'lieferschein_header',
@@ -1624,6 +1625,10 @@ class Firmendaten  {
       $this->app->Tpl->Set('SCHNELLANLEGEN' , $this->parseCheckbox($data[0]['schnellanlegen']));
       $this->app->Tpl->Set('BESTELLVORSCHLAGSGROESSERNULL' , $this->parseCheckbox($data[0]['bestellvorschlaggroessernull']));
       $this->app->Tpl->Set('IMMERNETTORECHNUNGEN' , $this->parseCheckbox($data[0]['immernettorechnungen']));
+
+      $rechnungstyp_select = $this->app->erp->GetXMLRechnungstypen();
+      $rechnungstyp_select = $this->app->erp->GetSelectAsso($rechnungstyp_select,$data[0]['rechnungstyp']);
+      $this->app->Tpl->Set('RECHNUNGSTYP_SELECT',$rechnungstyp_select);             
 
       $this->app->Tpl->Set('STEUER_POSITIONEN_EXPORT', $data[0]['steuer_positionen_export']);
       
@@ -2288,6 +2293,8 @@ class Firmendaten  {
     $data['fibu_buchungen_startdatum'] = $this->app->erp->ReplaceDatum(true,$this->app->Secure->POST["fibu_buchungen_startdatum"],false);
     $data['rechnung_skonto_kontorahmen'] = $this->app->erp->ReplaceKontorahmen(true,$this->app->Secure->POST["rechnung_skonto_kontorahmen"]);
     $data['rechnung_schnelleingabe_konto'] = $this->app->erp->ReplaceKonto(true,$this->app->Secure->POST["rechnung_schnelleingabe_konto"]);
+    
+    $data['rechnungstyp'] = $this->app->Secure->POST["rechnungstyp"];
     
     return $data;
   }

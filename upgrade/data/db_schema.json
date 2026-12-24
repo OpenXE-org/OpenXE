@@ -44482,6 +44482,17 @@
                     "Comment": ""
                 },
                 {
+                    "Field": "rechnungstyp",
+                    "Type": "int",
+                    "Collation": null,
+                    "Null": "NO",
+                    "Key": "",
+                    "Default": "0",
+                    "Extra": "",
+                    "Privileges": "select,insert,update,references",
+                    "Comment": ""
+                },
+                {
                     "Field": "rechnung_smarty_template",
                     "Type": "int(11)",
                     "Collation": null,

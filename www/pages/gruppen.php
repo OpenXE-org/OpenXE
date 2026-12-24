@@ -187,7 +187,91 @@ class Gruppen {
     
         // Load values again from database
 	    $dropnbox = "'<img src=./themes/new/images/details_open.png class=details>' AS `open`, CONCAT('<input type=\"checkbox\" name=\"auswahl[]\" value=\"',g.id,'\" />') AS `auswahl`";
-        $result = $this->app->DB->SelectArr("SELECT SQL_CALC_FOUND_ROWS g.id, $dropnbox, g.name, g.art, g.kennziffer, g.internebemerkung, g.grundrabatt, g.rabatt1, g.rabatt2, g.rabatt3, g.rabatt4, g.rabatt5, g.sonderrabatt_skonto, g.provision, g.kundennummer, g.partnerid, g.dta_aktiv, g.dta_periode, g.dta_dateiname, g.dta_mail, g.dta_mail_betreff, g.dta_mail_text, g.dtavariablen, g.dta_variante, g.bonus1, g.bonus1_ab, g.bonus2, g.bonus2_ab, g.bonus3, g.bonus3_ab, g.bonus4, g.bonus4_ab, g.bonus5, g.bonus5_ab, g.bonus6, g.bonus6_ab, g.bonus7, g.bonus7_ab, g.bonus8, g.bonus8_ab, g.bonus9, g.bonus9_ab, g.bonus10, g.bonus10_ab, g.zahlungszieltage, g.zahlungszielskonto, g.zahlungszieltageskonto, g.portoartikel, g.portofreiab, g.erweiterteoptionen, g.zentralerechnung, g.zentralregulierung, g.gruppe, g.preisgruppe, g.verbandsgruppe, g.rechnung_name, g.rechnung_strasse, g.rechnung_ort, g.rechnung_plz, g.rechnung_abteilung, g.rechnung_land, g.rechnung_email, g.rechnung_periode, g.rechnung_anzahlpapier, g.rechnung_permail, g.webid, g.portofrei_aktiv, g.projekt, g.objektname, g.objekttyp, g.parameter, g.objektname2, g.objekttyp2, g.parameter2, g.objektname3, g.objekttyp3, g.parameter3, g.kategorie, g.aktiv, g.rechnung_smarty_template, g.id FROM gruppen g"." WHERE id=$id");
+        $result = $this->app->DB->SelectArr("SELECT SQL_CALC_FOUND_ROWS
+            g.id,
+            $dropnbox,
+            g.name,
+            g.art,
+            g.kennziffer,
+            g.internebemerkung,
+            g.grundrabatt,
+            g.rabatt1,
+            g.rabatt2,
+            g.rabatt3,
+            g.rabatt4,
+            g.rabatt5,
+            g.sonderrabatt_skonto,
+            g.provision,
+            g.kundennummer,
+            g.partnerid,
+            g.dta_aktiv,
+            g.dta_periode,
+            g.dta_dateiname,
+            g.dta_mail,
+            g.dta_mail_betreff,
+            g.dta_mail_text,
+            g.dtavariablen,
+            g.dta_variante,
+            g.bonus1,
+            g.bonus1_ab,
+            g.bonus2,
+            g.bonus2_ab,
+            g.bonus3,
+            g.bonus3_ab,
+            g.bonus4,
+            g.bonus4_ab,
+            g.bonus5,
+            g.bonus5_ab,
+            g.bonus6,
+            g.bonus6_ab,
+            g.bonus7,
+            g.bonus7_ab,
+            g.bonus8,
+            g.bonus8_ab,
+            g.bonus9,
+            g.bonus9_ab,
+            g.bonus10,
+            g.bonus10_ab,
+            g.zahlungszieltage,
+            g.zahlungszielskonto,
+            g.zahlungszieltageskonto,
+            g.portoartikel,
+            g.portofreiab,
+            g.erweiterteoptionen,
+            g.zentralerechnung,
+            g.zentralregulierung,
+            g.gruppe,
+            g.preisgruppe,
+            g.verbandsgruppe,
+            g.rechnung_name,
+            g.rechnung_strasse,
+            g.rechnung_ort,
+            g.rechnung_plz,
+            g.rechnung_abteilung,
+            g.rechnung_land,
+            g.rechnung_email,
+            g.rechnung_periode,
+            g.rechnung_anzahlpapier,
+            g.rechnung_permail,
+            g.webid,
+            g.portofrei_aktiv,
+            g.projekt,
+            g.objektname,
+            g.objekttyp,
+            g.parameter,
+            g.objektname2,
+            g.objekttyp2,
+            g.parameter2,
+            g.objektname3,
+            g.objekttyp3,
+            g.parameter3,
+            g.kategorie,
+            g.aktiv,
+            g.rechnung_smarty_template,
+            g.rechnungstyp,
+            g.id
+            FROM gruppen g"." WHERE id=$id
+        ");
 
         foreach ($result[0] as $key => $value) {
             $this->app->Tpl->Set(strtoupper($key), $value);   
@@ -224,6 +308,10 @@ class Gruppen {
         );
         $art_select = $this->app->erp->GetSelectAsso($art_select,$gruppen_from_db['art']);
         $this->app->Tpl->Set('ARTSELECT',$art_select);             
+
+        $rechnungstyp_select = $this->app->erp->GetXMLRechnungstypen();
+        $rechnungstyp_select = $this->app->erp->GetSelectAsso($rechnungstyp_select,$gruppen_from_db['rechnungstyp']);
+        $this->app->Tpl->Set('RECHNUNGSTYP_SELECT',$rechnungstyp_select);             
 
         $this->app->YUI->AutoComplete("projekt","projektname",1);           
         $this->app->Tpl->Set('PROJEKT',$this->app->erp->ReplaceProjekt(false,$gruppen_from_db['projekt'],false));     
@@ -318,6 +406,7 @@ class Gruppen {
 	    $input['kategorie'] = $this->app->Secure->GetPOST('kategorie');
 	    $input['aktiv'] = $this->app->Secure->GetPOST('aktiv');
         $input['rechnung_smarty_template'] = $this->app->Secure->GetPOST('rechnung_smarty_template');
+        $input['rechnungstyp'] = $this->app->Secure->GetPOST('rechnungstyp');
 
 
         return $input;
