@@ -85,7 +85,7 @@ class RechnungPDF extends BriefpapierCustom {
     );
 
 
-    if ($data['xmlrechnung']) {
+    if ($data['xmlrechnung'] == 1) {
         return;
     }
 
@@ -484,6 +484,21 @@ class RechnungPDF extends BriefpapierCustom {
       $this->filename = $datum2."_RE".$belegnr.".pdf";
 
     $this->setBarcode($belegnr);
+
+    // ZUGFeRD / Hybrid-PDF (xmlrechnung == 2): XML einbetten
+    if ($data['xmlrechnung'] == 2) {
+      $rechnungsmodul = $this->app->loadModule('rechnung', false);
+      $xmlResult = $rechnungsmodul->RechnungSmarty($id, json: false, returnvalue: true);
+      if (!$xmlResult['success'] || $xmlResult['xml'] == '') {
+        throw new Exception('ZUGFeRD XML konnte nicht erzeugt werden.');
+      }
+      $xmlFilename = (
+        stripos($xmlResult['template_name'], 'factur') !== false ||
+        stripos($xmlResult['template_name'], 'zugferd') !== false ||
+        stripos($xmlResult['xml'], 'CrossIndustryInvoice') !== false
+      ) ? 'factur-x.xml' : 'xrechnung.xml';
+      $this->AttachFile($xmlResult['xml'], $xmlFilename, 'ZUGFeRD / XRechnung E-Rechnung', 'Alternative');
+    }
   }
 
 
