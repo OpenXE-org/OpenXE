@@ -101,7 +101,7 @@
                            </tr>
                            <tr>
                               <td>{|Rechnungstyp|}:</td>
-                              <td>[XMLRECHNUNG][MSGXMLRECHNUNG]&nbsp;</td>
+                              <td>[XMLRECHNUNGTEXT][XMLRECHNUNG][MSGXMLRECHNUNG]&nbsp;</td>
                            </tr>
                         </table>
                      </fieldset>

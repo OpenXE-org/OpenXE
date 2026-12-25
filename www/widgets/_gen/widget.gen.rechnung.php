@@ -112,12 +112,12 @@ class WidgetGenrechnung
     $field = new HTMLCheckbox("abweichendebezeichnung","","","1","0","0");
     $this->form->NewField($field);
 
-    $field = new HTMLSelect("xmlrechnung",0,"xmlrechnung","","","0");
+/*    $field = new HTMLSelect("xmlrechnung",0,"xmlrechnung","","","0");
     $rechnungstyp_select = $this->app->erp->GetXMLRechnungstypen();
     foreach ($rechnungstyp_select as $key => $value) {
         $field->AddOption($value,$key);
     }
-    $this->form->NewField($field);
+    $this->form->NewField($field);*/
 
     $field = new HTMLCheckbox("mahnwesenfestsetzen","","","1","0","0");
     $this->form->NewField($field);

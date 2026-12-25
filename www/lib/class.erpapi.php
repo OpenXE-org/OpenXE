@@ -29289,16 +29289,21 @@ function Firmendaten($field,$projekt="")
       }
 
       const xmlrechnungstypen = array(
-        0 => array("name" => 'PDF', "doc" => 'pdf'),
-        1 => array("name" => 'XML', "doc" => 'xml'),
-        2 => array("name" => 'XML+PDF - mit Infoblatt', "doc" => 'xml'),
-//        3 => array("name" => 'PDFXML - PDF mit integriertem XML', "doc" => 'pdf'),
+        array("dbvalue" => -1, "code" => 'none', "name" => 'auto', "doc" => null),
+        array("dbvalue" => 1, "code" => "xml", "name" => 'XML', "doc" => 'xml'),
+        array("dbvalue" => 2, "code" => "xml+pdf", "name" => 'XML+PDF - mit Infoblatt', "doc" => 'xml'),
+        array("dbvalue" => 0, "code" => "pdf", "name" => 'PDF', "doc" => 'pdf'),
+//      array("dbvalue" => 3, "code" => "pdfxml", "name" => 'PDFXML - PDF mit integriertem XML', "doc" => 'pdf'),
       );
 
-      function GetXMLRechnungstypen()
+      function GetXMLRechnungstypen($withempty = false)
       {
+        $result = SELF::xmlrechnungstypen;
+        if (!$withempty) {
+            unset($result[0]);
+        }
         return(
-            array_column(SELF::xmlrechnungstypen, 'name')
+            array_column($result, 'name', 'dbvalue')
         );
       }
 
@@ -29306,8 +29311,16 @@ function Firmendaten($field,$projekt="")
         return(SELF::xmlrechnungstypen[$key]);
       }
 
-      function GetXMLRechnungstypenKeys($doc) {
-        return(array_keys(array_column(SELF::xmlrechnungstypen, 'doc'),$doc));
+      function GetXMLRechnungstypenDBvaluesFromDoc($doc) {
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($doc) { return $v['doc'] == $doc;}),'dbvalue'));
+      }
+
+      function GetXMLRechnungstypenDBValueFromCode($code) {
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($code) { return $v['code'] == $code;}),'dbvalue')[0]);
+      }
+
+      function GetXMLRechnungstypenCodeFromDBValue($dbvalue) {
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return $v['dbvalue'] == $dbvalue;}),'code')[0]);
       }
 
       function BelegFreigabe($beleg,$id)

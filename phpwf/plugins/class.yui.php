@@ -15990,8 +15990,8 @@ function IframeDialog($width, $height, $src = "") {
         $xmlicon = "CONCAT('<a href=\"index.php?module=rechnung&action=xml&id=',".$tablename.".id,'\"><img src=\"themes/".$this->app->Conf->WFconf['defaulttheme']."/images/xml.svg\" border=\"0\"></a>')";
         $pdficon = "CONCAT('<a href=\"index.php?module=rechnung&action=pdf&id=',".$tablename.".id,'\"><img src=\"themes/".$this->app->Conf->WFconf['defaulttheme']."/images/pdf.svg\" border=\"0\"></a>')";
 
-        $xmlkeys = implode(',',$this->app->erp->GetXMLRechnungstypenKeys('xml'));
-        $pdfkeys = implode(',',$this->app->erp->GetXMLRechnungstypenKeys('pdf'));
+        $xmlkeys = implode(',',$this->app->erp->GetXMLRechnungstypenDBvaluesFromDoc('xml'));
+        $pdfkeys = implode(',',$this->app->erp->GetXMLRechnungstypenDBvaluesFromDoc('pdf'));
 
         return("
             CASE
@@ -16006,7 +16006,7 @@ function IframeDialog($width, $height, $src = "") {
         $xmlrechnung =  $this->app->DB->SelectRow("SELECT belegnr, xmlrechnung FROM rechnung WHERE id = '".$id."' LIMIT 1");
         if ($xmlrechnung['belegnr'] == '') {
             return('');
-        }  else if (in_array($xmlrechnung['xmlrechnung'],$this->app->erp->GetXMLRechnungstypenKeys('xml'))) {
+        }  else if (in_array($xmlrechnung['xmlrechnung'],$this->app->erp->GetXMLRechnungstypenDBvaluesFromDoc('xml'))) {
             return("<a href=\"index.php?module=rechnung&action=xml&id=%value%\"><img border=\"0\" src=\"./themes/new/images/xml.svg\" title=\"XML\"></a>");
         } else {
            return("<a href=\"index.php?module=rechnung&action=pdf&id=%value%\"><img border=\"0\" src=\"./themes/new/images/pdf.svg\" title=\"PDF\"></a>");

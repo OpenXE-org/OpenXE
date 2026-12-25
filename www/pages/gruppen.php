@@ -309,7 +309,7 @@ class Gruppen {
         $art_select = $this->app->erp->GetSelectAsso($art_select,$gruppen_from_db['art']);
         $this->app->Tpl->Set('ARTSELECT',$art_select);             
 
-        $rechnungstyp_select = $this->app->erp->GetXMLRechnungstypen();
+        $rechnungstyp_select = $this->app->erp->GetXMLRechnungstypen(true);
         $rechnungstyp_select = $this->app->erp->GetSelectAsso($rechnungstyp_select,$gruppen_from_db['rechnungstyp']);
         $this->app->Tpl->Set('RECHNUNGSTYP_SELECT',$rechnungstyp_select);             
 

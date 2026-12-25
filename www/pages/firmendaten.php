@@ -1052,6 +1052,7 @@ class Firmendaten  {
 			'bestellvorschlaggroessernull',
 			'immernettorechnungen',
 			'rechnungstyp',
+			'rechnungstypsmarty',
 			'rechnung_header',
 			'rechnung_footer',
             'lieferschein_header',
@@ -1628,7 +1629,9 @@ class Firmendaten  {
 
       $rechnungstyp_select = $this->app->erp->GetXMLRechnungstypen();
       $rechnungstyp_select = $this->app->erp->GetSelectAsso($rechnungstyp_select,$data[0]['rechnungstyp']);
-      $this->app->Tpl->Set('RECHNUNGSTYP_SELECT',$rechnungstyp_select);             
+      $this->app->Tpl->Set('RECHNUNGSTYP_SELECT',$rechnungstyp_select);
+      
+      $this->app->Tpl->Set('RECHNUNGSTYPSMARTY',$data[0]['rechnungstypsmarty']);
 
       $this->app->Tpl->Set('STEUER_POSITIONEN_EXPORT', $data[0]['steuer_positionen_export']);
       
@@ -2295,6 +2298,7 @@ class Firmendaten  {
     $data['rechnung_schnelleingabe_konto'] = $this->app->erp->ReplaceKonto(true,$this->app->Secure->POST["rechnung_schnelleingabe_konto"]);
     
     $data['rechnungstyp'] = $this->app->Secure->POST["rechnungstyp"];
+    $data['rechnungstypsmarty'] = $this->app->DB->real_escape_string($this->app->Secure->POST["rechnungstypsmarty"]);
     
     return $data;
   }

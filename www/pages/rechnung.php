@@ -2160,6 +2160,8 @@ class Rechnung extends GenRechnung
       );
     }
 
+    $this->app->Tpl->Set('XMLRECHNUNGTEXT',strtoupper($this->app->erp->GetXMLRechnungstypenCodeFromDBValue($rechnungarr['xmlrechnung'])));
+
     parent::RechnungEdit();
     if($id > 0 && $this->app->DB->Select(
       sprintf(
@@ -2581,15 +2583,72 @@ class Rechnung extends GenRechnung
     return(null);
   }
 
-  // Decide if XML Smarty invoice according to address and group
+  // Decide XML invoice type
   public function SetXMLRechnung($id) {
-      $adresse = $this->app->DB->Select("SELECT adresse FROM rechnung WHERE id = '".$id."' LIMIT 1");
-      if (!empty($adresse)) {
-            // Check XML Smarty template
-            if (!empty($this->GetXMLSmartyTemplate($id))) {
-                $this->app->DB->Update("UPDATE rechnung SET xmlrechnung = 1 WHERE id = '".$id."' AND schreibschutz <> 1");
+  
+    $quelle = '';
+    $data = $this->app->DB->SelectRow("SELECT adresse, xmlrechnung FROM rechnung WHERE id = '".$id."' LIMIT 1");
+
+    if (empty($data['adresse'])) {
+        return;
+    }
+
+    $sql = "SELECT id, rechnungstyp FROM gruppen WHERE aktiv and rechnungstyp >= 0";
+    $gruppen = $this->app->DB->SelectArr($sql);
+
+    foreach ($gruppen as $gruppe) {
+        if ($this->app->erp->IsAdresseInGruppe($data['adresse'],$gruppe['id'])) {
+            $rechnungstyp = $gruppe['rechnungstyp'];
+            $quelle = "Gruppe";
+        }
+    }
+
+    if (is_null($rechnungstyp)) {
+        $rechnungstypsmarty = $this->app->erp->Firmendaten('rechnungstypsmarty');
+        if (!empty($rechnungstypsmarty)) {
+            $belegdata = $this->app->erp->getBelegData('rechnung', $id);
+                        
+            $headers[] = 'Content-type:text/xml';
+            $headers[] = 'Content-Disposition: attachment;filename='.$filename.'.xml';
+            $template_id = $this->GetXMLSmartyTemplate($id);
+            $template = '';
+            if (!empty($template_id)) {
+                $template = (string)$this->app->DB->Select("SELECT template FROM smarty_templates WHERE id = '$template_id' LIMIT 1");
+            }
+            if (empty($template)) {
+                $defaultTemplate = dirname(__DIR__) . '/lib/rechnung/xrechnung_smarty_template.xml';
+                $template = file_get_contents($defaultTemplate);
+            }
+            $docService = new \Xentral\Components\Document\DocumentDataService($this->app);
+            $belegdata = $docService->prepareElectronicInvoiceData($belegdata);
+            $validationErrors = $docService->validateElectronicInvoiceData($belegdata);
+
+            $smarty = new Smarty;
+            $directory = $this->app->erp->GetTMP().'/smarty/templates';
+            $smarty->setCompileDir($directory);
+            $smarty->assign('rechnung', $belegdata);
+            $output = $smarty->fetch('string:'.$rechnungstypsmarty);
+            $rechnungstyp = $this->app->erp->GetXMLRechnungstypenDBvalueFromCode(strtolower($output));
+            if (!is_null($rechnungstyp)) {
+                $quelle = "Smarty-Regel";
             }
         }
+    }
+
+    if (is_null($rechnungstyp)) {
+        $rechnungstyp = $this->app->erp->Firmendaten('rechnungstyp');
+        $quelle = "Firmendaten";
+    }
+
+    if (is_null($rechnungstyp)) {
+        $rechnungstyp = $this->app->erp->GetXMLRechnungstypenDBvalueFromCode('xml+pdf');
+        $quelle = "Vorgabe";
+    }
+
+    if ($rechnungstyp != $data['xmlrechnung']) {
+        $this->app->erp->RechnungProtokoll($id,'Rechnungstyp nach '.$quelle.' gesetzt: '.$this->app->erp->GetXMLRechnungstypenCodeFromDBValue($rechnungstyp));
+        $this->app->DB->Update("UPDATE rechnung SET xmlrechnung = ".$rechnungstyp." WHERE id = '".$id."' AND schreibschutz <> 1");
+    }
   }
 
   /**
@@ -2853,6 +2912,7 @@ class Rechnung extends GenRechnung
        }
      */
     $this->app->DB->UpdateArr('rechnung',$id,'id',$arr[0],true);
+    $this->SetXMLRechnung($id);
     $this->app->erp->WriteChangeLog();
     $this->app->erp->LoadSteuersaetzeWaehrung($id,'rechnung');
     $this->app->erp->StartChangeLog('rechnung', $id);
