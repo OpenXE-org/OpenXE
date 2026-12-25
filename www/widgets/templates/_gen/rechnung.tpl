@@ -100,7 +100,7 @@
                               <td>[ABWEICHENDEBEZEICHNUNG][MSGABWEICHENDEBEZEICHNUNG]&nbsp;</td>
                            </tr>
                            <tr>
-                              <td>{|XML-Rechnung|}:</td>
+                              <td>{|Rechnungstyp|}:</td>
                               <td>[XMLRECHNUNG][MSGXMLRECHNUNG]&nbsp;</td>
                            </tr>
                         </table>

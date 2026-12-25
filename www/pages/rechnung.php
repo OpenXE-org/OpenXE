@@ -1851,10 +1851,6 @@ class Rechnung extends GenRechnung
       }
     }
 
-    if ($xmlrechnung) {
-        $this->app->Tpl->Set('PDFVORSCHAUHIDDEN', "hidden");
-    }
-
     $lieferdatum = '';
     $rechnungsdatum = '';
     $lieferscheinid = 0;
@@ -2443,9 +2439,6 @@ class Rechnung extends GenRechnung
             $tmpfile = [];
             foreach($auswahl as $v) {
               $xmlrechnung = $this->app->DB->Select("SELECT xmlrechnung FROM rechnung WHERE id=$v LIMIT 1");
-              if ($xmlrechnung) {
-                continue;
-              }
               $projekt = $this->app->DB->Select("SELECT projekt FROM rechnung WHERE id=$v LIMIT 1");
               if(class_exists('RechnungPDFCustom')) {
                 $Brief = new RechnungPDFCustom($this->app,$projekt);

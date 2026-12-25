@@ -29288,16 +29288,26 @@ function Firmendaten($field,$projekt="")
         return 0;
       }
 
+      const xmlrechnungstypen = array(
+        0 => array("name" => 'PDF', "doc" => 'pdf'),
+        1 => array("name" => 'XML', "doc" => 'xml'),
+        2 => array("name" => 'XML+PDF - mit Infoblatt', "doc" => 'xml'),
+//        3 => array("name" => 'PDFXML - PDF mit integriertem XML', "doc" => 'pdf'),
+      );
+
       function GetXMLRechnungstypen()
       {
-        return (
-            array( 
-                1 => 'XML',
-                2 => 'XML mit Infoblatt PDF',
-                0 => 'PDF',
-//                3 => 'PDF mit XML hybrid'
-            )
+        return(
+            array_column(SELF::xmlrechnungstypen, 'name')
         );
+      }
+
+      function GetXMLRechnungstypRelevantFile($key) {
+        return(SELF::xmlrechnungstypen[$key]);
+      }
+
+      function GetXMLRechnungstypenKeys($doc) {
+        return(array_keys(array_column(SELF::xmlrechnungstypen, 'doc'),$doc));
       }
 
       function BelegFreigabe($beleg,$id)
