@@ -220,6 +220,11 @@
                 <cbc:ID><![CDATA[{$position.nummer}]]></cbc:ID>
             </cac:SellersItemIdentification>
 {/if}
+{if !empty($position.artikelnummerkunde)}
+            <cac:BuyersItemIdentification>
+                <cbc:ID schemeID="0160"><![CDATA[{$position.artikelnummerkunde}]]></cbc:ID>
+            </cac:BuyersItemIdentification>
+{/if}
 {if !empty($position.ean)}
             <cac:StandardItemIdentification>
                 <cbc:ID schemeID="0160"><![CDATA[{$position.ean}]]></cbc:ID>
