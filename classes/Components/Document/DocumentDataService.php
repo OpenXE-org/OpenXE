@@ -776,6 +776,9 @@ class DocumentDataService
         if (empty($rechnungssteller['emailadresseempfang'])) {
             $errors[] = 'Zentrale E-Mail des Rechnungsstellers fehlt (PEPPOL-EN16931-R020).';
         }
+        if (empty($kopf['email'])) {
+            $errors[] = 'E-Mailadresse des Rechnungsempfaengers fehlt.';
+        }
         if (empty($kopf['name'])) {
             $errors[] = 'Name des Rechnungsempfaengers fehlt.';
         }
