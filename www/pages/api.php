@@ -8953,7 +8953,7 @@ XML;
         break;
 
       case 'rechnung':
-        $id = $this->app->erp->CreateRechnung($adresse);
+        $id = $this->app->erp->createInvoiceForInitialization($adresse);
         $this->app->erp->LoadRechnungStandardwerte($id,$adresse);
         break;
 
@@ -9029,6 +9029,9 @@ XML;
     }
     $this->app->DB->Update("UPDATE $doctype SET status='freigegeben' WHERE id='".$id."' AND (status = 'angelegt' OR status = '') LIMIT 1");
     $this->ApiBelegEdit(true,$id, $doctype, $xmldata);
+    if ($doctype === 'rechnung') {
+      $this->app->erp->markInvoicePaidOnRelease((int)$id);
+    }
     if($intern){
       return $id;
     }
@@ -13215,6 +13218,7 @@ XML;
         //Für Belegstatus "angelegt", um die Belegnr entfernen zu können
         $erstelltebelegeids = array();
         $erstelltebelegeNichtAngelegtids = [];
+        $newInvoices = [];
         foreach($belege as $beleg) {
           if(!empty($beleg['art'])) {
             $beleg['art'] = trim(strtolower($beleg['art']));
@@ -13361,7 +13365,12 @@ XML;
                   $methodeLoad = 'Load'.ucfirst($beleg['art']).'Standardwerte';
                   if(method_exists($this->app->erp, $methode))
                   {
-                    $check = $this->app->erp->$methode($beleg['adresse']);
+                    if ($beleg['art'] === 'rechnung') {
+                      $check = $this->app->erp->createInvoiceForInitialization($beleg['adresse']);
+                      $newInvoices[] = $check;
+                    } else {
+                      $check = $this->app->erp->$methode($beleg['adresse']);
+                    }
                     if($uebertragungen)
                     {
                       $beleg['id'] = $check;
@@ -14023,6 +14032,9 @@ XML;
           ){
             $this->app->erp->BelegFreigabe($belegart, $belegid);
           }
+        }
+        foreach ($newInvoices as $invoiceId) {
+          $this->app->erp->markInvoicePaidOnRelease((int)$invoiceId);
         }
         $msg = $this->app->erp->base64_url_encode("<div class=\"info\">Die Belege wurden importiert!</div>");
       }else{
