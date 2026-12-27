@@ -215,15 +215,15 @@
             <cbc:Description><![CDATA[{$position.beschreibung}]]></cbc:Description>
 {/if}
             <cbc:Name><![CDATA[{$position.bezeichnung}]]></cbc:Name>
+{if !empty($position.artikelnummerkunde)}
+            <cac:BuyersItemIdentification>
+                <cbc:ID><![CDATA[{$position.artikelnummerkunde}]]></cbc:ID>
+            </cac:BuyersItemIdentification>
+{/if}
 {if !empty($position.nummer)}
             <cac:SellersItemIdentification>
                 <cbc:ID><![CDATA[{$position.nummer}]]></cbc:ID>
             </cac:SellersItemIdentification>
-{/if}
-{if !empty($position.artikelnummerkunde)}
-            <cac:BuyersItemIdentification>
-                <cbc:ID schemeID="0160"><![CDATA[{$position.artikelnummerkunde}]]></cbc:ID>
-            </cac:BuyersItemIdentification>
 {/if}
 {if !empty($position.ean)}
             <cac:StandardItemIdentification>
