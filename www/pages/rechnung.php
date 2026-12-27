@@ -957,7 +957,7 @@ class Rechnung extends GenRechnung
     $this->app->Tpl->Set('RECHNUNGADRESSE',$this->Rechnungsadresse($auftragArr[0]['id']));
 
     $tmp = new EasyTable($this->app);
-    $tmp->Query("SELECT zeit,bearbeiter,grund FROM rechnung_protokoll WHERE rechnung='$id' ORDER by zeit DESC",0,"");
+    $tmp->Query("SELECT zeit,bearbeiter,grund FROM rechnung_protokoll WHERE rechnung='$id' ORDER by zeit DESC, id DESC",0,"");
     $tmp->DisplayNew('PROTOKOLL',"Protokoll","noAction");
 
 /*
@@ -2585,7 +2585,7 @@ class Rechnung extends GenRechnung
 
   // Decide XML invoice type
   public function SetXMLRechnung($id) {
-  
+
     $quelle = '';
     $data = $this->app->DB->SelectRow("SELECT adresse, xmlrechnung FROM rechnung WHERE id = '".$id."' LIMIT 1");
 
@@ -2645,8 +2645,12 @@ class Rechnung extends GenRechnung
         $quelle = "Vorgabe";
     }
 
-    if ($rechnungstyp != $data['xmlrechnung']) {
-        $this->app->erp->RechnungProtokoll($id,'Rechnungstyp nach '.$quelle.' gesetzt: '.$this->app->erp->GetXMLRechnungstypenCodeFromDBValue($rechnungstyp));
+    if ($rechnungstyp != $data['xmlrechnung'] || is_null($data['xmlrechnung'])) {
+        $this->app->erp->RechnungProtokoll($id,
+            'Rechnungstyp nach '.$quelle.' gesetzt: '.
+            $this->app->erp->GetXMLRechnungstypenCodeFromDBValue($rechnungstyp).
+            (is_null($data['xmlrechnung'])?'':' war '.$this->app->erp->GetXMLRechnungstypenCodeFromDBValue($data['xmlrechnung']))
+        );
         $this->app->DB->Update("UPDATE rechnung SET xmlrechnung = ".$rechnungstyp." WHERE id = '".$id."' AND schreibschutz <> 1");
     }
   }
@@ -2725,7 +2729,6 @@ class Rechnung extends GenRechnung
     $id = $this->app->DB->GetInsertID();
     $this->app->erp->CheckVertrieb($id,'rechnung');
     $this->app->erp->CheckBearbeiter($id,'rechnung');
-
     $this->app->erp->RechnungProtokoll($id,'Rechnung angelegt');
 
     $type='rechnung';
@@ -2735,7 +2738,6 @@ class Rechnung extends GenRechnung
       $deliverythresholdvatid = $this->app->DB->real_escape_string($deliverythresholdvatid);
       $this->app->DB->Update("UPDATE rechnung SET deliverythresholdvatid = '$deliverythresholdvatid' WHERE id = $id LIMIT 1");
     }
-    $this->SetXMLRechnung($id);
     $this->app->erp->SchnellFreigabe('rechnung',$id);
     $this->app->erp->LoadSteuersaetzeWaehrung($id,'rechnung',$projekt);
     $this->app->erp->EventAPIAdd('EventRechnungCreate',$id,'rechnung','create');

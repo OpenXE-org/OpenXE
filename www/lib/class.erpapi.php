@@ -32559,6 +32559,7 @@ function Firmendaten($field,$projekt="")
         $this->app->DB->Update("UPDATE lieferschein SET schreibschutz='1' WHERE id='$id' LIMIT 1");
 
         //$this->SchnellFreigabe("rechnung",$newid); // braucht man nicht wegen create
+        $this->SetXMLRechnung($newid);
         $this->ANABREGSNeuberechnen($newid,"rechnung");
         return $newid;
       }
@@ -32989,7 +32990,7 @@ function Firmendaten($field,$projekt="")
 
         // auftrag freigeben!!!
       $this->SchnellFreigabe("rechnung",$newid);
-
+      $this->SetXMLRechnung($newid);
       $this->ANABREGSNeuberechnen($newid,"rechnung");
       return $newid;
     }

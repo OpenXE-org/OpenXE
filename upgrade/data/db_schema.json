@@ -84499,7 +84499,7 @@
                     "Collation": null,
                     "Null": "YES",
                     "Key": "",
-                    "Default": "0",
+                    "Default": null,
                     "Extra": "",
                     "Privileges": "select,insert,update,references",
                     "Comment": ""
