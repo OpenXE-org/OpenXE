@@ -29308,7 +29308,7 @@ function Firmendaten($field,$projekt="")
       }
 
       function GetXMLRechnungstypRelevantFile($key) {
-        return(SELF::xmlrechnungstypen[$key]);
+        return(SELF::xmlrechnungstypen[$key]['doc']);
       }
 
       function GetXMLRechnungstypenDBvaluesFromDoc($doc) {
