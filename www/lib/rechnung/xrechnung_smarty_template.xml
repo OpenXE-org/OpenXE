@@ -230,6 +230,16 @@
                 <cbc:ID schemeID="0160"><![CDATA[{$position.ean}]]></cbc:ID>
             </cac:StandardItemIdentification>
 {/if}
+{if !empty($position.herkunftsland)}
+            <cac:OriginCountry>
+                <cbc:IdentificationCode><![CDATA[{$position.herkunftsland}]]></cbc:IdentificationCode>
+            </cac:OriginCountry>
+{/if}
+{if !empty($position.zolltarifnummer)}
+            <cac:CommodityClassification>
+                <cbc:ItemClassificationCode listID="HS"><![CDATA[{$position.zolltarifnummer}]]></cbc:ItemClassificationCode>
+            </cac:CommodityClassification>
+{/if}
             <cac:ClassifiedTaxCategory>
                 <cbc:ID>{$position.steuer_kategorie|default:'S'}</cbc:ID>
                 <cbc:Percent>{$position.steuersatz|string_format:"%.2f"}</cbc:Percent>
