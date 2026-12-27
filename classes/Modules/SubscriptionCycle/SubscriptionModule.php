@@ -52,12 +52,17 @@ class SubscriptionModule implements SubscriptionModuleInterface
         aa.preis,
         aa.rabatt,
         aa.bezeichnung,
-        aa.beschreibung,
+        CASE WHEN aa.beschreibungersetzten = 1 THEN aa.beschreibung
+          ELSE CONCAT_WS('<br>', NULLIF(CASE WHEN adr.sprache = 'englisch'
+            THEN COALESCE(NULLIF(a.anabregs_text_en, ''), a.anabregs_text)
+            ELSE a.anabregs_text END, ''), NULLIF(aa.beschreibung, ''))
+        END AS beschreibung,
         aa.artikel,
         aa.menge,
         aa.waehrung
         FROM abrechnungsartikel aa
         JOIN artikel a on aa.artikel = a.id
+        LEFT JOIN adresse adr ON adr.id = aa.adresse
         WHERE aa.dokument = :doctype
         AND greatest(aa.startdatum, aa.abgerechnetbis) <= :calcdate
         AND (aa.enddatum = '0000-00-00' OR aa.abgerechnetbis < aa.enddatum)
@@ -107,7 +112,8 @@ class SubscriptionModule implements SubscriptionModuleInterface
       $beschreibung .= "<br>Zeitraum: $starts - $newends";
 
       $this->app->erp->AddAuftragPositionManuell($orderid, $pos['artikel'], $pos['preis'],
-          $pos['menge']*$pos['cycles'], $pos['bezeichnung'], $beschreibung, $pos['waehrung'], $pos['rabatt']);
+          $pos['menge']*$pos['cycles'], $this->app->DB->real_escape_string($pos['bezeichnung']),
+          $this->app->DB->real_escape_string($beschreibung), $pos['waehrung'], $pos['rabatt']);
       $this->db->exec("UPDATE abrechnungsartikel SET abgerechnetbis='{$pos['newend']}' WHERE id={$pos['id']}");
     }
     $this->app->erp->AuftragNeuberechnen($orderid);
