@@ -237,6 +237,7 @@ class WidgetAuftrag extends WidgetGenAuftrag
     $field->AddOptionsSimpleArray($jahr);
     $this->form->NewField($field);
 
+    $field = new HTMLSelect("zahlungsweise",0);
     $field->AddOptionsSimpleArray($zahlungsweise);
     $this->form->NewField($field);
     if(!empty($overwriteZahlungsweise)){
