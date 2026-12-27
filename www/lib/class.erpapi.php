@@ -3877,11 +3877,7 @@ title: 'Abschicken',
   // @refactor Document Komponente
   function Zahlungsweisetext($doctype,$doctypeid)
   {
-    //if($doctype!="rechnung") return;//AUSKOMMENTIEREN?
     $doctypeRow = $this->app->DB->SelectRow(sprintf("SELECT * FROM `%s` WHERE id=%d LIMIT 1", $doctype, (int)$doctypeid));
-    if(empty($doctypeRow['zahlungsweise'])) {
-      $zahlungsweise = '';
-    }
     $zahlungsweise = !empty($doctypeRow['zahlungsweise'])?$doctypeRow['zahlungsweise']:'';
     $zahlungsstatus = !empty($doctypeRow['zahlungsstatus'])?$doctypeRow['zahlungsstatus']:'';
     $zahlungszieltage = !empty($doctypeRow['zahlungszieltage'])?$doctypeRow['zahlungszieltage']:'';
@@ -3889,25 +3885,6 @@ title: 'Abschicken',
     $zahlungszielskonto = !empty($doctypeRow['zahlungszielskonto'])?$doctypeRow['zahlungszielskonto']:'';
 
     $zahlungszielskontototal=$zahlungszielskonto;
-
-    if($doctype === 'auftrag' || $doctype === 'rechnung' || $doctype === 'gutschrift' || $doctype === 'angebot' || $doctype === 'bestellung')
-    {
-      if(empty($doctypeRow['skontoberechnet'])) {
-        $skontobetrag = null;
-      } else {
-        $skontobetrag = isset($doctypeRow['skontobetrag'])?$doctypeRow['skontobetrag']:null;
-      }
-      if($skontobetrag !== null)
-      {
-        if($doctype === 'auftrag' || $doctype === 'angebot' || $doctype === 'bestellung')
-        {
-          $soll = !empty($doctypeRow['gesamtsumme'])?$doctypeRow['gesamtsumme']:0;
-        }else{
-          $soll = !empty($doctypeRow['soll'])?$doctypeRow['soll']:0;
-        }
-        //$zahlungszielskonto = round((100 * $skontobetrag / $soll),2); // den wert lassen sonst sieht es komisch am briefpapier aus Ticket 757670
-      }
-    }
 
     $zahlungszieltage = (int) $zahlungszieltage;
 
@@ -3943,8 +3920,6 @@ title: 'Abschicken',
       }
     }
 
-    //$this->RunHook('ZahlungsweisetextZahlungsdatum',4, $doctype, $doctypeid, $zahlungdatum, $zahlungsweisetext);
-
     $zahlungszieltageskonto = (int) $zahlungszieltageskonto;
 
     $zahlungszielskontodatum = $this->app->DB->Select("SELECT DATE_FORMAT(DATE_ADD(datum, INTERVAL $zahlungszieltageskonto DAY),'%d.%m.%Y') FROM $doctype WHERE id='$doctypeid' LIMIT 1");
@@ -3966,184 +3941,6 @@ title: 'Abschicken',
 
     $zahlungsweise = strtolower($zahlungsweise);
 
-    //if($zahlungsweise=="rechnung"&&$zahlungsstatus!="bezahlt")
-    if($zahlungsweisetext == '')
-    {
-      if($doctype==='rechnung'){
-        if($zahlungsweise==='rechnung' || $zahlungsweise==='einzugsermaechtigung' || $zahlungsweise==='lastschrift')
-        {
-
-          if($zahlungsweise==='rechnung')
-          {
-            if($zahlungszieltage==0){
-              $zahlungsweisetext = $this->app->erp->Beschriftung("zahlung_rechnung_sofort_de");
-              //if($zahlungsweisetext=='') {
-              //  $zahlungsweisetext = 'Rechnung zahlbar sofort. ';
-              //}
-            }else{
-              $zahlungsweisetext = $this->app->erp->Beschriftung("zahlung_rechnung_de");
-              //if($zahlungsweisetext=="") $zahlungsweisetext ="Rechnung zahlbar innerhalb von {ZAHLUNGSZIELTAGE} Tagen bis zum {ZAHLUNGBISDATUM}. ";
-              $zahlungsweisetext = str_replace("{ZAHLUNGSZIELTAGE}",$zahlungszieltage,$zahlungsweisetext);
-              $zahlungsweisetext = str_replace("{ZAHLUNGBISDATUM}",$zahlungdatum,$zahlungsweisetext);
-            }
-
-
-          if($this->app->erp->Firmendaten("eigener_skontotext")=="1" && ($zahlungszielskonto>0 || $skontobetrag > 0))
-          {
-            $skontotext = $this->app->erp->Beschriftung("eigener_skontotext_re");
-            $skontotext = str_replace('{ZAHLUNGSZIELSKONTO}',number_format($zahlungszielskonto,2,',','.'),$skontotext);
-            $skontotext = str_replace('{ZAHLUNGSZIELSKONTOTOTAL}',number_format($zahlungszielskontototal,2,',','.'),$skontotext);
-            $skontotext = str_replace('{ZAHLUNGSZIELTAGESKONTO}',$zahlungszieltageskonto,$skontotext);
-            $skontotext = str_replace('{ZAHLUNGSZIELSKONTODATUM}',$zahlungszielskontodatum,$skontotext);
-
-            $zahlungsweisetext .= "\n".$skontotext;
-          }else{
-            if($zahlungszielskonto!=0)
-            {
-              $zahlungsweisetext .="\n".$this->app->erp->Beschriftung("dokument_skonto")." ".number_format($zahlungszielskonto,2,',','.')." % ".$this->app->erp->Beschriftung("dokument_innerhalb")." $zahlungszieltageskonto ".$this->app->erp->Beschriftung("dokument_tagebiszum")." ".$zahlungszielskontodatum;
-            }
-          }
-        }else{
-          //lastschrift
-          $zahlungsweisetext = $this->app->erp->Beschriftung("zahlung_".$zahlungsweise."_de");
-          if($zahlungsweisetext=="") $zahlungsweisetext ="Der Betrag wird von Ihrem Konto abgebucht.";
-          if($zahlungszielskonto!=0)
-            $zahlungsweisetext .="\r\n".$this->app->erp->Beschriftung("dokument_skontoanderezahlungsweisen");
-            //$zahlungsweisetext .="\r\n".$this->app->erp->Beschriftung("dokument_skonto")." $zahlungszielskonto % aus Zahlungskonditionen";
-
-            $zahlungsweisetext = str_replace('{ZAHLUNGSZIELSKONTO}',number_format($zahlungszielskonto,2,',','.'),$zahlungsweisetext);
-            $zahlungsweisetext = str_replace('{ZAHLUNGSZIELSKONTOTOTAL}',number_format($zahlungszielskontototal,2,',','.'),$zahlungsweisetext);
-          }
-
-        }else{
-          // schauen ob es zahlungsweise gibt
-          $zahlungsweisetext = $this->Beschriftung("zahlungsweise_freitext_".$this->app->DB->Select("SELECT id FROM zahlungsweisen WHERE type='".$zahlungsweise."' AND aktiv='1' AND type!='' LIMIT 1"));
-          if($zahlungsweisetext=="")
-          {
-            $zahlungsweisetext = $this->app->DB->Select("SELECT freitext FROM zahlungsweisen WHERE type='".$zahlungsweise."' AND aktiv='1' AND type!='' LIMIT 1");
-          }
-
-          if($zahlungsweisetext=="")
-            $zahlungsweisetext = $this->app->erp->Beschriftung("zahlung_".$zahlungsweise."_de");
-
-        if($zahlungsweisetext=="")// || $zahlungsweise=="vorkasse")
-        {
-          $zahlweisetmp = ucfirst($zahlungsweise);
-          if($zahlweisetmp == "Eckarte") $zahlweisetmp = "EC-Karte";
-          $zahlungsweisetext = $this->app->erp->Beschriftung("dokument_zahlung_per")." ".$zahlweisetmp;
-        }
-      }
-    }
-
-    if($doctype=="auftrag"){
-      //$zahlungstext = "\nZahlungsweise: $zahlungsweise ";
-
-        if($zahlungsweise=="lastschrift" || $zahlungsweise=="einzugsermaechtigung")
-          $zahlungsweise="lastschrift";
-
-        if($zahlungsweise=="rechnung")
-        {
-          // das ist immer ein Vorschlag und keine Rechnung! Daher hier anderen Text!
-          if($zahlungszieltage >0) {
-            $zahlung_auftrag_de = $this->app->erp->Beschriftung("zahlung_auftrag_de");
-            if(empty($zahlung_auftrag_de)){
-              $zahlungsweisetext = $this->app->erp->Beschriftung("dokument_zahlung_rechnung_anab");
-            }
-            else{
-              $zahlungsweisetext = $zahlung_auftrag_de;
-            }
-          }
-          else {
-            $zahlung_auftrag_sofort_de =$this->app->erp->Beschriftung("zahlung_auftrag_sofort_de");
-            if(empty($zahlung_auftrag_sofort_de))
-            {
-              $zahlungsweisetext = $this->app->erp->Beschriftung("dokument_zahlung_rechnung_anab");
-            }else{
-              $zahlungsweisetext =$zahlung_auftrag_sofort_de;
-            }
-          }
-          if($this->app->erp->Firmendaten("eigener_skontotext")=="1" && $zahlungszielskonto>0)
-          {
-            $skontotext = $this->app->erp->Beschriftung("eigener_skontotext_anab");
-            $skontotext = str_replace('{ZAHLUNGSZIELSKONTO}',number_format($zahlungszielskonto,2,',','.'),$skontotext);
-            $skontotext = str_replace('{ZAHLUNGSZIELSKONTOTOTAL}',number_format($zahlungszielskontototal,2,',','.'),$skontotext);
-            $skontotext = str_replace('{ZAHLUNGSZIELTAGESKONTO}',$zahlungszieltageskonto,$skontotext);
-            $zahlungsweisetext .= "\n".$skontotext;
-          } else {
-            if($zahlungszielskonto>0) $zahlungsweisetext .= "\n".$this->app->erp->Beschriftung("dokument_skonto")." ".number_format($zahlungszielskonto,2,',','.')."% ".$this->app->erp->Beschriftung("dokument_innerhalb")." $zahlungszieltageskonto ".$this->app->erp->Beschriftung("dokument_tagen");
-          }
-        }
-        else {
-          // schauen ob es zahlungsweise gibt
-
-          if($zahlungsweisetext=="")
-            $zahlungsweisetext = $this->app->erp->Beschriftung("zahlung_".$zahlungsweise."_de");
-          if($zahlungsweisetext=="")
-            $zahlungsweisetext = $this->app->erp->Beschriftung("dokument_zahlung_per")." ".ucfirst($zahlungsweise);
-
-          // alt
-          //if($zahlungszielskonto>0) $zahlungsweisetext .= "\n".$this->app->erp->Beschriftung("dokument_skonto")." ".number_format($zahlungszielskonto,2,',','.')."% ";
-          if($zahlungszielskonto!=0)
-              $zahlungsweisetext .="\r\n".$this->app->erp->Beschriftung("dokument_skontoanderezahlungsweisen");
-
-          if($zahlungsweisetext =='') {
-            $zahlungsweisetext = "\n".ucfirst($zahlungsweise);
-          }
-        }
-      }
-
-      if($doctype==='angebot')
-      {
-        if($zahlungsweise==='rechnung')
-        {
-          if($zahlungszieltage >0) {
-            $zahlung_rechnung_de = $this->app->erp->Beschriftung('zahlung_auftrag_de');
-            if(empty($zahlung_rechnung_de)) {
-              $zahlungsweisetext = $this->app->erp->Beschriftung('dokument_zahlung_rechnung_anab');
-            }
-            else {
-              $zahlungsweisetext = $zahlung_rechnung_de;
-            }
-          }
-          else {
-            $zahlungsweisetext = $this->app->erp->Beschriftung("zahlung_auftrag_sofort_de");
-          }
-
-          if($zahlungszielskonto>0 && $this->app->erp->Firmendaten('eigener_skontotext')=='1') {
-            $skontotext = $this->app->erp->Beschriftung("eigener_skontotext_anab");
-            $skontotext = str_replace('{ZAHLUNGSZIELSKONTO}',number_format($zahlungszielskonto,2,',','.'),$skontotext);
-            $skontotext = str_replace('{ZAHLUNGSZIELTAGESKONTO}',$zahlungszieltageskonto,$skontotext);
-            $zahlungsweisetext .= "\n".$skontotext;
-          } else {
-            if($zahlungszielskonto>0) {
-              $zahlungsweisetext .= "\n".$this->app->erp->Beschriftung("dokument_skonto")." ".number_format($zahlungszielskonto,2,',','.')."% ".$this->app->erp->Beschriftung("dokument_innerhalb")." $zahlungszieltageskonto ".$this->app->erp->Beschriftung("dokument_tagen");
-            }
-          }
-
-        } else {
-          $zahlungsweisetext = $this->app->DB->Select("SELECT freitext FROM zahlungsweisen WHERE type='".$zahlungsweise."' AND aktiv='1' AND type!='' LIMIT 1");
-          if($zahlungsweisetext=="")
-            $zahlungsweisetext = $this->app->erp->Beschriftung("zahlung_".$zahlungsweise."_de");
-          if($zahlungsweisetext=="")
-            $zahlungsweisetext = $this->app->erp->Beschriftung("dokument_zahlung_per")." ".ucfirst($zahlungsweise);
-        }
-      }
-
-
-      if($doctype=="rechnung"){
-        if(1)//$zahlungszielskonto!=0)
-        {
-          $zahlungsweisetext = str_replace("{ZAHLUNGSZIELSKONTO}",number_format($zahlungszielskonto,2,',','.'),$zahlungsweisetext);
-          $zahlungsweisetext = str_replace("{ZAHLUNGSZIELSKONTOTOTAL}",number_format($zahlungszielskontototal,2,',','.'),$zahlungsweisetext);
-          $zahlungsweisetext = str_replace("{ZAHLUNGSZIELTAGESKONTO}",$zahlungszieltageskonto,$zahlungsweisetext);
-          $zahlungsweisetext = str_replace("{ZAHLUNGSZIELSKONTODATUM}",$zahlungszielskontodatum,$zahlungsweisetext);
-        } /*else {
-          $zahlungsweisetext = str_replace("{ZAHLUNGSZIELSKONTO}","0",$zahlungsweisetext);
-          $zahlungsweisetext = str_replace("{ZAHLUNGSZIELTAGESKONTO}","0",$zahlungsweisetext);
-          $zahlungsweisetext = str_replace("{ZAHLUNGSZIELSKONTODATUM}",$zahlungdatum,$zahlungsweisetext);
-        }*/
-      }
-    }
     $zahlungsweisetext = str_replace('{SKONTOFAEHIG}',$skontofaehig, $zahlungsweisetext);
     $zahlungsweisetext = str_replace('{SKONTOFAEHIGNETTO}',$skontofaehignetto, $zahlungsweisetext);
     $zahlungsweisetext = $this->ParseUserVars($doctype,$doctypeid, $zahlungsweisetext);
@@ -23824,7 +23621,7 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
             if ($xmlrechnungresult['success']) {
                 $tmpfile = $xmlrechnungresult['xml'];
             } else {
-                throw new exception("XML Rechnung fehlgeschlagen!");
+                throw new exception('XML-Rechnung fehlgeschlagen (Rechnung ' . $xmlrechnungresult['belegnr'] . '): ' . implode('; ', $xmlrechnungresult['errors']));
             }
         } else {
             $this->app->erp->BriefpapierHintergrunddisable = !$this->app->erp->BriefpapierHintergrunddisable;
@@ -26547,161 +26344,15 @@ function Firmendaten($field,$projekt="")
         return array('offen','bezahlt');
       }
 
-  /**
-   * @param null|int $id
-   *
-   * @return array
-   */
-      public function GetZahlungsweiseGutschrift($id = null)
-      {
-        $zahlungsweise = '';
-        $projectId = 0;
-        $tmp = [];
-        if($id) {
-          $returnOrder = $this->app->DB->SelectRow(
-            sprintf(
-              'SELECT `zahlungsweise`, `projekt` FROM `gutschrift` WHERE `id` = %d LIMIT 1',
-              $id
-            )
-          );
-          if(!empty($returnOrder)) {
-            $projectId = $returnOrder['projekt'];
-            $zahlungsweise = $returnOrder['zahlungsweise'];
-          }
-        }
-        $extra = $this->app->DB->SelectPairs(
-            sprintf(
-              'SELECT z.`type`, z.`bezeichnung`
-              FROM `zahlungsweisen` AS `z`
-              INNER JOIN 
-              (
-                SELECT `type`, max(`projekt`) as projekt 
-                FROM `zahlungsweisen` 
-                WHERE `aktiv` = 1 AND `projekt` = 0 OR `projekt` = %d
-                GROUP BY `type`
-              ) AS `t` ON z.`type` = t.`type` AND z.`projekt` = t.`projekt`',
-              $projectId
-            )
-        );
-
-
-      //    return array('ueberweisung'=>'&Uuml;berweisung','bar'=>'Bar','paypal'=>'PayPal');
-
-        foreach(
-            [
-              'kreditkarte'        => 'Kreditkarte',
-              'lastschrift'        => 'Verrechnen mit Lastschriften',
-              'paypal'             => 'Paypal',
-              'amazon'             => 'Amazon Payments',
-              'amazon_bestellung'  => 'Amazon Bestellung',
-              'secupay'            => 'Secupay',
-              'sofortueberweisung' => 'Sofort&uuml;berweisung',
-              'eckarte'            => 'EC-Karte',
-            ]
-        as $paymentType => $paymentName) {
-          if(!empty($extra[$paymentType])) {
-            continue;
-          }
-          if($zahlungsweise === $paymentType || $this->Firmendaten('zahlung_'.$paymentType)) {
-            $tmp[$paymentType] = $paymentName;
-          }
-        }
-
-        if(!empty($extra)){
-          foreach($extra as $type => $name) {
-            $tmp[$type] = $name;
-          }
-        }
-
-        if($zahlungsweise && empty($tmp[$zahlungsweise])) {
-          if($zahlungsweise === 'ueberweisung') {
-            $tmp['ueberweisung'] = '&Uuml;berweisung';
-          }
-          else {
-            $tmp[$zahlungsweise] = ucfirst($zahlungsweise);
-          }
-        }
-        asort($tmp);
-
-        return $tmp;
-      }
-
       public function GetZahlungsweise($table = null, $id = null, $projekt = null)
       {
-        $zahlungsweise = '';
-        if($projekt === null){
-          $projekt = (int)$this->Firmendaten('projekt');
-          if(!empty($table) && !empty($id))
-          {
-            $arr = $this->app->DB->SelectRow("SELECT zahlungsweise, projekt FROM $table WHERE id = '$id' LIMIT 1");
-            if(!empty($arr))
-            {
-              $zahlungsweise = $arr['zahlungsweise'];
-              $projekt = (int)$arr['projekt'];
-            }
-          }
-        }
-        if($this->Firmendaten("zahlung_rechnung") || $zahlungsweise == 'rechnung'){
-          $tmp['rechnung'] = "Rechnung";
-        }
-
-        if($this->Firmendaten("zahlung_vorkasse") || $zahlungsweise == 'vorkasse'){
-          $tmp['vorkasse'] = "Vorkasse";
-        }
-
-        if($this->Firmendaten("zahlung_nachnahme") || $zahlungsweise == 'nachnahme'){
-          $tmp['nachnahme'] = "Nachnahme";
-        }
-
-        if($this->Firmendaten("zahlung_kreditkarte") || $zahlungsweise == 'kreditkarte'){
-          $tmp['kreditkarte'] = "Kreditkarte";
-        }
-
-
-        if($this->Firmendaten("zahlung_eckarte") || $zahlungsweise == 'eckarte'){
-          $tmp['eckarte'] = "EC-Karte";
-        }
-
-
-        if($this->Firmendaten("zahlung_bar") || $zahlungsweise == 'bar'){
-          $tmp['bar'] = "Bar";
-        }
-
-        if($this->Firmendaten("zahlung_paypal") || $zahlungsweise == 'paypal'){
-          $tmp['paypal'] = "Paypal";
-        }
-
-        if($this->Firmendaten("zahlung_amazon") || $zahlungsweise == 'amazon'){
-          $tmp['amazon'] = "Amazon Payments";
-        }
-
-        if($this->Firmendaten("zahlung_amazon_bestellung") || $zahlungsweise == 'amazon_bestellung'){
-          $tmp['amazon_bestellung'] = "Amazon Bestellung";
-        }
-
-        if($this->Firmendaten("zahlung_secupay") || $zahlungsweise == 'secupay'){
-          $tmp['secupay'] = "Secupay";
-        }
-
-        if($this->Firmendaten("zahlung_sofortueberweisung") || $zahlungsweise == 'sofortueberweisung'){
-          $tmp['sofortueberweisung'] = "Sofort&uuml;berweisung";
-        }
-
-        if($this->Firmendaten("zahlung_lastschrift") || $zahlungsweise == 'lastschrift'){
-          $tmp['lastschrift'] = "Lastschrift";
-        }
-
-        if($this->Firmendaten("zahlung_ratenzahlung") || $zahlungsweise == 'ratenzahlung'){
-          $tmp['ratenzahlung'] = "Ratenzahlung";
-        }
-
         $extra = $this->app->DB->SelectArr("
               SELECT z.`type`, z.`bezeichnung`
               FROM zahlungsweisen z
               INNER JOIN 
               (
               SELECT `type`, max(projekt) as projekt 
-              FROM zahlungsweisen WHERE aktiv=1 AND projekt = 0 OR projekt = $projekt
+              FROM zahlungsweisen WHERE aktiv=1 AND projekt = 0 OR projekt = '$projekt'
               GROUP BY `type`
               ) t ON z.`type` = t.`type` AND z.`projekt` = t.`projekt`
         ");
@@ -26715,7 +26366,6 @@ function Firmendaten($field,$projekt="")
             asort($tmp);
         }
         return $tmp;
-        //              return array('rechnung'=>'Rechnung','vorkasse'=>'Vorkasse','nachnahme'=>'Nachnahme','kreditkarte'=>'Kreditkarte','einzugsermaechtigung'=>'Einzugsermaechtigung','bar'=>'Bar','paypal'=>'PayPal','lastschrift'=>'Lastschrift');
       }
 
       function GetPinwandSelect()
@@ -26966,7 +26616,8 @@ function Firmendaten($field,$projekt="")
             'footer_reihenfolge_bestellung','cleaner_logfile_tage','cleaner_protokoll_tage','cleaner_shopimport_tage','cleaner_versandzentrum_tage','cleaner_uebertragungen_tage','cleaner_adapterbox_tage','begrenzenanzahl_artikeltabelle','begrenzenanzahl_adressetabelle','begrenzenanzahl_belege','versandmails_max','autoversand_maxauftraege'
             ,'gewichtzukgfaktor','gewichtbezeichnung','zeiterfassung_schliessentage','freitext1x','freitext1y','freitext1schriftgroesse','freitext1breite','freitext1inhalt',
               'freitext2x','freitext2y','freitext2schriftgroesse','freitext2breite','freitext2inhalt','kommissionskonsignationslager','bezeichnungaktionscodes','belege_stuecklisteneinrueckenmm','ldap_host','ldap_bindname','ldap_searchbase','ldap_filter','systemmailsempfaenger',
-          'server_url','server_port','cronjob_limit','cleaner_shopexportlog_tage','poll_repeattime','wareneingangbildtypvorauswahl','wareneingangscanverhalten', 'group_sales', 'group_employee'
+          'server_url','server_port','cronjob_limit','cleaner_shopexportlog_tage','poll_repeattime','wareneingangbildtypvorauswahl','wareneingangscanverhalten', 'group_sales', 'group_employee',
+            'emailadresseempfang','telefon'
               );
 
       for($ki=1;$ki<=15;$ki++)
@@ -29635,6 +29286,41 @@ function Firmendaten($field,$projekt="")
           return $obj->RechnungSmarty(id: $id, returnvalue: true);
         }
         return 0;
+      }
+
+      const xmlrechnungstypen = array(
+        array("dbvalue" => -1, "code" => 'none', "name" => 'auto', "doc" => null),
+        array("dbvalue" => 1, "code" => "xml", "name" => 'XML', "doc" => 'xml'),
+        array("dbvalue" => 2, "code" => "xml+pdf", "name" => 'XML+PDF - mit Infoblatt', "doc" => 'xml'),
+        array("dbvalue" => 0, "code" => "pdf", "name" => 'PDF', "doc" => 'pdf'),
+//      array("dbvalue" => 3, "code" => "pdfxml", "name" => 'PDFXML - PDF mit integriertem XML', "doc" => 'pdf'),
+      );
+
+      function GetXMLRechnungstypen($withempty = false)
+      {
+        $result = SELF::xmlrechnungstypen;
+        if (!$withempty) {
+            unset($result[0]);
+        }
+        return(
+            array_column($result, 'name', 'dbvalue')
+        );
+      }
+
+      function GetXMLRechnungstypRelevantFile($key) {
+        return(SELF::xmlrechnungstypen[$key]['doc']);
+      }
+
+      function GetXMLRechnungstypenDBvaluesFromDoc($doc) {
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($doc) { return $v['doc'] == $doc;}),'dbvalue'));
+      }
+
+      function GetXMLRechnungstypenDBValueFromCode($code) {
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($code) { return $v['code'] == $code;}),'dbvalue')[0]);
+      }
+
+      function GetXMLRechnungstypenCodeFromDBValue($dbvalue) {
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return $v['dbvalue'] == $dbvalue;}),'code')[0]);
       }
 
       function BelegFreigabe($beleg,$id)
@@ -32873,6 +32559,7 @@ function Firmendaten($field,$projekt="")
         $this->app->DB->Update("UPDATE lieferschein SET schreibschutz='1' WHERE id='$id' LIMIT 1");
 
         //$this->SchnellFreigabe("rechnung",$newid); // braucht man nicht wegen create
+        $this->SetXMLRechnung($newid);
         $this->ANABREGSNeuberechnen($newid,"rechnung");
         return $newid;
       }
@@ -33303,7 +32990,7 @@ function Firmendaten($field,$projekt="")
 
         // auftrag freigeben!!!
       $this->SchnellFreigabe("rechnung",$newid);
-
+      $this->SetXMLRechnung($newid);
       $this->ANABREGSNeuberechnen($newid,"rechnung");
       return $newid;
     }
@@ -35639,7 +35326,7 @@ function Firmendaten($field,$projekt="")
           $betrag = $this->app->erp->calcBelegBrutto($art, $id);
         }
 
-        if($return_netto) return $betrag;
+        if($return_netto) return (float)$belegData['summen']['tax_exclusive_amount'];
         $extsoll = 0;
         if($art !== 'bestellung' && $art !== 'proformarechnung'){
           $extsoll = (float)$docArr['extsoll'];//$this->app->DB->Select("SELECT extsoll FROM $art WHERE id = '$id' LIMIT 1");
@@ -36723,6 +36410,20 @@ function Firmendaten($field,$projekt="")
         $this->ANABREGSNeuberechnen($id,"rechnung");
       }
 
+
+      /**
+       * Central interface to get standardized document data and calculations (EN 16931 compliant).
+       *
+       * @param string $doctype Document type ('rechnung', 'auftrag', 'angebot', 'gutschrift')
+       * @param int $id Document ID
+       * @param array $options Optional configuration
+       * @return array Standardized document data array with precalculated sums, positions, and taxes
+       */
+      function GetBelegData($doctype, $id, $options = [])
+      {
+        $service = new \Xentral\Components\Document\DocumentDataService($this->app);
+        return $service->getBelegData($doctype, (int)$id, $options);
+      }
 
       function DeleteRechnung($id)
       {
@@ -39904,6 +39605,39 @@ function Firmendaten($field,$projekt="")
     }
     return $sipuid;
   }
+
+    function getZahlungsweisenBehaviourOptions() {
+        $obj = $this->app->erp->LoadModul('zahlungsweisen');
+        if(!empty($obj) && method_exists($obj, 'getBehaviourOptions')) {
+          return $obj->getBehaviourOptions();
+        }
+        return array();
+    }
+
+    function getZahlungsweisenModule($zahlungsweise, $projekt = 0) {
+        $obj = $this->app->erp->LoadModul('zahlungsweisen');
+        if(!empty($obj) && method_exists($obj, 'getZahlungsweisenModule')) {
+          return $obj->getZahlungsweisenModule($zahlungsweise, $projekt);
+        }
+        return array();
+    }
+
+    function getZahlungsweisenUNTDID4461codes() {
+        $obj = $this->app->erp->LoadModul('zahlungsweisen');
+        if(!empty($obj) && method_exists($obj, 'getUNTDID4461codes')) {
+          return $obj->getUNTDID4461codes();
+        }
+        return array();
+    }
+
+    function getPaymentAccount($id) {
+        $obj = $this->app->erp->LoadModul('konten');
+        if(!empty($obj) && method_exists($obj, 'getpaymentaccount')) {
+          return $obj->getpaymentaccount($id);
+        }
+        return array();
+    }
+
 } // END erpAPI
 
 

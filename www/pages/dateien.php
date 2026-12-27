@@ -391,7 +391,7 @@ class Dateien {
     $doctype = $this->app->Secure->GetGET("doctype");
     $objekttype = $this->app->YUI->dateien_module_objekt_map($doctype);
     $doctype_id = $this->app->Secure->GetGET("doctypeid");
-    $sql = "DELETE FROM datei_stichwoerter WHERE datei='$id' AND LOWER(objekt)=LOWER('$objekttype') AND parameter='$doctype_id'";
+    $sql = "DELETE datei_stichwoerter FROM datei_stichwoerter INNER JOIN datei ON datei.id = datei_stichwoerter.datei WHERE datei='$id' AND LOWER(objekt)=LOWER('$objekttype') AND parameter='$doctype_id' AND NOT datei.geschuetzt";
     $this->app->DB->Update($sql);
     $refer = $_SERVER['HTTP_REFERER'];
     $this->app->Location->execute($refer);

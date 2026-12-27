@@ -30,6 +30,10 @@ final class PaymentMethodData
     /** @var string $paymentBehavior */
     private $paymentBehavior;
 
+    private $UNTDID4461;
+
+    private $konto;
+
     /** @var bool $autoPayed */
     private $autoPayed;
 
@@ -44,6 +48,11 @@ final class PaymentMethodData
 
     /** @var bool $deleted */
     private $deleted;
+
+    const PaymentMethodClassNone = 0;
+    const PaymentMethodClassCreditTransfer = 1;
+    const PaymentMethodClassDirectDebit = 2;
+    const PaymentMethodClassCreditCard = 3;
 
     /**
      * PaymentMethod constructor.
@@ -74,7 +83,9 @@ final class PaymentMethodData
         bool $autoPayedLiability,
         string $text,
         ?array $settings = [],
-        bool $deleted = false
+        bool $deleted = false,
+        $UNTDID4461 = '',
+        $konto = 0,
     ) {
         self::ensureBehavior($paymentBehavior);
         $this->setName($name);
@@ -92,6 +103,8 @@ final class PaymentMethodData
         $this->text = $text;
         $this->settings = $settings;
         $this->deleted = $deleted;
+        $this->UNTDID4461 = $UNTDID4461;
+        $this->konto = $konto;
     }
 
     /**
@@ -149,7 +162,9 @@ final class PaymentMethodData
             (bool)$array['automatischbezahltverbindlichkeit'],
             (string)$array['freitext'],
             $settings,
-            (bool)$array['geloescht']
+            (bool)$array['geloescht'],
+            $array['UNTDID4461'],
+            $array['konto'],
         );
 
         return $self;
@@ -167,6 +182,8 @@ final class PaymentMethodData
             'aktiv'                             => (int)$this->active,
             'projekt'                           => $this->projectId,
             'verhalten'                         => $this->paymentBehavior,
+            'UNTDID4461'                        => $this->UNTDID4461,
+            'konto'                             => $this->konto,
             'automatischbezahlt'                => (int)$this->autoPayed,
             'automatischbezahltverbindlichkeit' => (int)$this->autoPayedLiability,
             'freitext'                          => $this->text,
@@ -279,6 +296,46 @@ final class PaymentMethodData
     /**
      * @return string
      */
+    public function getUNTDID4461(): ?string
+    {
+        return $this->UNTDID4461;
+    }
+
+    /**
+     * @param string $paymentBehavior
+     *
+     * @throws InvalidArgumentException
+     *
+     * @return void
+     */
+    public function setUNTDID4461(string $UNTDID4461): void
+    {
+        $this->UNTDID4461 = $UNTDID4461;
+    }
+
+    /**
+     * @return string
+     */
+    public function getkonto(): int
+    {
+        return $this->konto;
+    }
+
+    /**
+     * @param string $paymentBehavior
+     *
+     * @throws InvalidArgumentException
+     *
+     * @return void
+     */
+    public function setkonto(int $konto): void
+    {
+        $this->konto = $konto;
+    }
+
+    /**
+     * @return string
+     */
     public function getPaymentBehavior(): string
     {
         return $this->paymentBehavior;
@@ -296,6 +353,7 @@ final class PaymentMethodData
         self::ensureBehavior($paymentBehavior);
         $this->paymentBehavior = $paymentBehavior;
     }
+
 
     /**
      * @return bool

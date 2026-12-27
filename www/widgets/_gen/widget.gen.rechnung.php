@@ -112,8 +112,12 @@ class WidgetGenrechnung
     $field = new HTMLCheckbox("abweichendebezeichnung","","","1","0","0");
     $this->form->NewField($field);
 
-    $field = new HTMLCheckbox("xmlrechnung","","","1","0","0");
-    $this->form->NewField($field);
+/*    $field = new HTMLSelect("xmlrechnung",0,"xmlrechnung","","","0");
+    $rechnungstyp_select = $this->app->erp->GetXMLRechnungstypen();
+    foreach ($rechnungstyp_select as $key => $value) {
+        $field->AddOption($value,$key);
+    }
+    $this->form->NewField($field);*/
 
     $field = new HTMLCheckbox("mahnwesenfestsetzen","","","1","0","0");
     $this->form->NewField($field);
@@ -216,13 +220,6 @@ class WidgetGenrechnung
     $this->form->NewField($field);
 
     $field = new HTMLSelect("zahlungsweise",0,"zahlungsweise","","","0");
-    $field->AddOption('Rechnung','rechnung');
-    $field->AddOption('Vorkasse','vorkasse');
-    $field->AddOption('Nachnahme','nachnahme');
-    $field->AddOption('Kreditkarte','kreditkarte');
-    $field->AddOption('Einzugsermaechtigung','einzugsermaechtigung');
-    $field->AddOption('Bar','bar');
-    $field->AddOption('PayPal','paypal');
     $this->form->NewField($field);
 
     $field = new HTMLInput("lieferbedingung","text","","30","","","","","","","","0","","");

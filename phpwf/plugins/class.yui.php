@@ -3094,6 +3094,18 @@ class YUI {
 
   }
   
+    function AARLGZahlungsweisenOptionenEinblenden($verhalten) {
+        $options = $this->app->erp->getZahlungsweisenBehaviourOptions();
+        foreach ($options as $key => $option) {
+            if ($key === $verhalten) {
+                $this->app->Tpl->Set(strtoupper($key).'OPTIONENDISPLAY',"");
+            } else {
+                $this->app->Tpl->Set(strtoupper($key).'OPTIONENDISPLAY',"none");
+            }
+        }
+    }
+
+
   function FormatPreis($spalte)
   {
     return "if(trim(round( $spalte *100))+0 <> trim($spalte*100)+0, format($spalte,  length( trim($spalte)+0)-length(round($spalte))-1  ,'de_DE'),format($spalte,2,'de_DE'))";
@@ -15974,11 +15986,19 @@ function IframeDialog($width, $height, $src = "") {
   }
 
     public function GetRechnungFileDownloadLinkIconSQL($tablename = 'r') {
-        return(
-            "IF(".$tablename.".xmlrechnung,
-            CONCAT('<a href=\"index.php?module=rechnung&action=xml&id=',".$tablename.".id,'\"><img src=\"themes/".$this->app->Conf->WFconf['defaulttheme']."/images/xml.svg\" border=\"0\"></a>'),
-            CONCAT('<a href=\"index.php?module=rechnung&action=pdf&id=',".$tablename.".id,'\"><img src=\"themes/".$this->app->Conf->WFconf['defaulttheme']."/images/pdf.svg\" border=\"0\"></a>')
-            )"
+
+        $xmlicon = "CONCAT('<a href=\"index.php?module=rechnung&action=xml&id=',".$tablename.".id,'\"><img src=\"themes/".$this->app->Conf->WFconf['defaulttheme']."/images/xml.svg\" border=\"0\"></a>')";
+        $pdficon = "CONCAT('<a href=\"index.php?module=rechnung&action=pdf&id=',".$tablename.".id,'\"><img src=\"themes/".$this->app->Conf->WFconf['defaulttheme']."/images/pdf.svg\" border=\"0\"></a>')";
+
+        $xmlkeys = implode(',',$this->app->erp->GetXMLRechnungstypenDBvaluesFromDoc('xml'));
+        $pdfkeys = implode(',',$this->app->erp->GetXMLRechnungstypenDBvaluesFromDoc('pdf'));
+
+        return("
+            CASE
+                WHEN ".$tablename.".xmlrechnung IN (".$pdfkeys.") THEN ".$pdficon."
+                WHEN ".$tablename.".xmlrechnung IN (".$xmlkeys.") THEN ".$xmlicon."
+            END
+        "
         );
     }
 
@@ -15986,7 +16006,7 @@ function IframeDialog($width, $height, $src = "") {
         $xmlrechnung =  $this->app->DB->SelectRow("SELECT belegnr, xmlrechnung FROM rechnung WHERE id = '".$id."' LIMIT 1");
         if ($xmlrechnung['belegnr'] == '') {
             return('');
-        }  else if ($xmlrechnung['xmlrechnung']) {
+        }  else if (in_array($xmlrechnung['xmlrechnung'],$this->app->erp->GetXMLRechnungstypenDBvaluesFromDoc('xml'))) {
             return("<a href=\"index.php?module=rechnung&action=xml&id=%value%\"><img border=\"0\" src=\"./themes/new/images/xml.svg\" title=\"XML\"></a>");
         } else {
            return("<a href=\"index.php?module=rechnung&action=pdf&id=%value%\"><img border=\"0\" src=\"./themes/new/images/pdf.svg\" title=\"PDF\"></a>");

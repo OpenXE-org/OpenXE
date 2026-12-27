@@ -82,11 +82,6 @@ class RechnungPDF extends BriefpapierCustom {
        FROM rechnung r LEFT JOIN auftrag a ON a.id=r.auftragid WHERE r.id='$id' LIMIT 1"
     );
 
-
-    if ($data['xmlrechnung']) {
-        return;
-    }
-
     $anz = extract($data,EXTR_OVERWRITE);
 
     $lieferschein = $this->app->DB->Select("SELECT belegnr FROM lieferschein WHERE id='$lieferscheinid' LIMIT 1");
@@ -669,8 +664,19 @@ class RechnungPDF extends BriefpapierCustom {
     else
       $this->filename = $datum2."_RE".$belegnr.".pdf";
 
+    if ($this->app->erp->GetXMLRechnungstypRelevantFile($data['xmlrechnung']) == 'xml') {
+        $text = $this->app->erp->Beschriftung("dokument_informationsblatt_zu");
+        if (empty($text)) {
+            $text = "Informationsblatt zu";
+        }
+        $this->doctypeOrig = $text." ".$this->doctypeOrig;
+        $this->filename = $datum2."_RE_INFO_".$belegnr.".pdf";
+    } else {
+        if($titel_abw != "")
+          $this->filename = $datum2."_RE".$belegnr."_INFO.pdf";
+        else
+          $this->filename = $datum2."_RE".$belegnr.".pdf";
+    }
     $this->setBarcode($belegnr);
   }
-
-
 }

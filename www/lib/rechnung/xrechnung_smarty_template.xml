@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- OpenXE XRechnung template version 1.4.3 -->
+<!-- OpenXE XRechnung template version 2.0.0 -->
 <ubl:Invoice xmlns:ubl="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
              xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
              xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
@@ -7,20 +7,33 @@
     <cbc:ProfileID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</cbc:ProfileID>
     <cbc:ID><![CDATA[{$rechnung.kopf.belegnr}]]></cbc:ID>
     <cbc:IssueDate>{$rechnung.kopf.datum}</cbc:IssueDate>
+{if !empty($rechnung.kopf.faelligkeitsdatum)}
+    <cbc:DueDate>{$rechnung.kopf.faelligkeitsdatum}</cbc:DueDate>
+{/if}
     <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
-    {if $rechnung.kopf.kopftext or $rechnung.kopf.freitext}
-    <cbc:Note><![CDATA[{$rechnung.kopf.kopftext}{if $rechnung.kopf.kopftext and $rechnung.kopf.freitext} {/if}{$rechnung.kopf.freitext}]]></cbc:Note>
-    {/if}
+{if !empty($rechnung.kopf.kopftext) or !empty($rechnung.kopf.freitext)}
+    <cbc:Note><![CDATA[{if !empty($rechnung.kopf.kopftext)}{$rechnung.kopf.kopftext}{/if}{if !empty($rechnung.kopf.kopftext) and !empty($rechnung.kopf.freitext)} {/if}{if !empty($rechnung.kopf.freitext)}{$rechnung.kopf.freitext}{/if}]]></cbc:Note>
+{/if}
     <cbc:DocumentCurrencyCode>{$rechnung.kopf.waehrung}</cbc:DocumentCurrencyCode>
-    <cbc:BuyerReference><![CDATA[{if $rechnung.kopf.freifeld1}{$rechnung.kopf.freifeld1}{else}-{/if}]]><!-- HIER GGF. EIN FREIFELD FUER LEITWEG-ID EINGETRAGEN -->
-    </cbc:BuyerReference>
+    <cbc:BuyerReference><![CDATA[{if !empty($rechnung.kopf.leitwegid)}{$rechnung.kopf.leitwegid}{elseif !empty($rechnung.adresse.leitwegid)}{$rechnung.adresse.leitwegid}{else}-{/if}]]></cbc:BuyerReference>
+{if !empty($rechnung.kopf.ihrebestellnummer) or !empty($rechnung.kopf.internet_bestellnummer)}
     <cac:OrderReference>
-        <cbc:ID><![CDATA[{if $rechnung.kopf.ihrebestellnummer}{$rechnung.kopf.ihrebestellnummer}{elseif $rechnung.kopf.internet_bestellnummer}{$rechnung.kopf.internet_bestellnummer}{else}-{/if}]]></cbc:ID>
+        <cbc:ID><![CDATA[{if !empty($rechnung.kopf.ihrebestellnummer)}{$rechnung.kopf.ihrebestellnummer}{else}{$rechnung.kopf.internet_bestellnummer}{/if}]]></cbc:ID>
+{if !empty($rechnung.auftrag.belegnr)}
+        <cbc:SalesOrderID><![CDATA[{$rechnung.auftrag.belegnr}]]></cbc:SalesOrderID>
+{/if}
     </cac:OrderReference>
-   <cac:AccountingSupplierParty>
+{/if}
+    <cac:AccountingSupplierParty>
         <cac:Party>
-            <cbc:EndpointID schemeID="EM">info@musterfirma.de</cbc:EndpointID> <!-- HIER MANUELL MAILADRESSE EINTRAGEN -->
-{if $rechnung.adresse.lieferantennummerbeikunde}
+{if !empty($rechnung.rechnungssteller.emailadresseempfang)}
+            <cbc:EndpointID schemeID="EM"><![CDATA[{$rechnung.rechnungssteller.emailadresseempfang}]]></cbc:EndpointID>
+{elseif !empty($rechnung.rechnungssteller.gln)}
+            <cbc:EndpointID schemeID="0088"><![CDATA[{$rechnung.rechnungssteller.gln}]]></cbc:EndpointID>
+{elseif !empty($rechnung.rechnungssteller.leitwegid)}
+            <cbc:EndpointID schemeID="0204"><![CDATA[{$rechnung.rechnungssteller.leitwegid}]]></cbc:EndpointID>
+{/if}
+{if !empty($rechnung.adresse.lieferantennummerbeikunde)}
             <cac:PartyIdentification>
                 <cbc:ID><![CDATA[{$rechnung.adresse.lieferantennummerbeikunde}]]></cbc:ID>
             </cac:PartyIdentification>
@@ -37,51 +50,92 @@
                 </cac:Country>
             </cac:PostalAddress>
             <cac:PartyTaxScheme>
-                <cbc:CompanyID><![CDATA[{$rechnung.rechnungssteller.steuernummer}]]></cbc:CompanyID>
+                <cbc:CompanyID><![CDATA[{if !empty($rechnung.rechnungssteller.ustid)}{$rechnung.rechnungssteller.ustid}{else}{$rechnung.rechnungssteller.steuernummer}{/if}]]></cbc:CompanyID>
                 <cac:TaxScheme>
                     <cbc:ID>VAT</cbc:ID>
                 </cac:TaxScheme>
             </cac:PartyTaxScheme>
+{if !empty($rechnung.rechnungssteller.ustid) and !empty($rechnung.rechnungssteller.steuernummer)}
+            <cac:PartyTaxScheme>
+                <cbc:CompanyID><![CDATA[{$rechnung.rechnungssteller.steuernummer}]]></cbc:CompanyID>
+                <cac:TaxScheme>
+                    <cbc:ID>FC</cbc:ID>
+                </cac:TaxScheme>
+            </cac:PartyTaxScheme>
+{/if}
             <cac:PartyLegalEntity>
                 <cbc:RegistrationName><![CDATA[{$rechnung.rechnungssteller.name}]]></cbc:RegistrationName>
-<!--                 <cbc:CompanyID>[HRA-Eintrag]</cbc:CompanyID>
-                <cbc:CompanyLegalForm>123/456/7890, HRA-Eintrag in […]</cbc:CompanyLegalForm> -->
+{if !empty($rechnung.rechnungssteller.handelsregister)}
+                <cbc:CompanyID><![CDATA[{$rechnung.rechnungssteller.handelsregister}]]></cbc:CompanyID>
+{/if}
+{if !empty($rechnung.rechnungssteller.amtsgericht)}
+                <cbc:CompanyLegalForm><![CDATA[{$rechnung.rechnungssteller.amtsgericht}]]></cbc:CompanyLegalForm>
+{/if}
             </cac:PartyLegalEntity>
             <cac:Contact>
-                <cbc:Name><![CDATA[{$rechnung.kopf.bearbeiter}]]></cbc:Name>
-                <cbc:Telephone>0123567890</cbc:Telephone> <!-- HIER MANUELL TELEFONNUMMER EINTRAGEN -->
-                <cbc:ElectronicMail>info@musterfirma.de</cbc:ElectronicMail> <!-- HIER MANUELL MAILADRESSE EINTRAGEN -->
+                <cbc:Name><![CDATA[{if !empty($rechnung.rechnungssteller.kontaktperson)}{$rechnung.rechnungssteller.kontaktperson}{elseif !empty($rechnung.rechnungssteller.name)}{$rechnung.rechnungssteller.name}{else}{$rechnung.kopf.bearbeiter}{/if}]]></cbc:Name>
+{if !empty($rechnung.rechnungssteller.telefon)}
+                <cbc:Telephone><![CDATA[{$rechnung.rechnungssteller.telefon}]]></cbc:Telephone>
+{/if}
+{if !empty($rechnung.rechnungssteller.emailadresseempfang)}
+                <cbc:ElectronicMail><![CDATA[{$rechnung.rechnungssteller.emailadresseempfang}]]></cbc:ElectronicMail>
+{/if}
             </cac:Contact>
         </cac:Party>
     </cac:AccountingSupplierParty>
     <cac:AccountingCustomerParty>
         <cac:Party>
-{if $rechnung.kopf.gln}
-            <cbc:EndpointID schemeID="0088"><![CDATA[{$rechnung.kopf.gln}]]></cbc:EndpointID>
-{else}
-            <cbc:EndpointID schemeID="EM"><![CDATA[{$rechnung.kopf.email}]]></cbc:EndpointID>
+{if !empty($rechnung.kopf.leitwegid) or !empty($rechnung.adresse.leitwegid)}
+            <cbc:EndpointID schemeID="0204"><![CDATA[{if !empty($rechnung.kopf.leitwegid)}{$rechnung.kopf.leitwegid}{else}{$rechnung.adresse.leitwegid}{/if}]]></cbc:EndpointID>
+{elseif !empty($rechnung.kopf.gln) or !empty($rechnung.adresse.gln)}
+            <cbc:EndpointID schemeID="0088"><![CDATA[{if !empty($rechnung.kopf.gln)}{$rechnung.kopf.gln}{else}{$rechnung.adresse.gln}{/if}]]></cbc:EndpointID>
+{elseif !empty($rechnung.kopf.email) or !empty($rechnung.adresse.email)}
+            <cbc:EndpointID schemeID="EM"><![CDATA[{if !empty($rechnung.kopf.email)}{$rechnung.kopf.email}{else}{$rechnung.adresse.email}{/if}]]></cbc:EndpointID>
 {/if}
+{if !empty($rechnung.kopf.kundennummer) or !empty($rechnung.adresse.kundennummer)}
             <cac:PartyIdentification>
-                <cbc:ID><![CDATA[{$rechnung.kopf.name}]]></cbc:ID>
+                <cbc:ID><![CDATA[{if !empty($rechnung.kopf.kundennummer)}{$rechnung.kopf.kundennummer}{else}{$rechnung.adresse.kundennummer}{/if}]]></cbc:ID>
             </cac:PartyIdentification>
+{/if}
             <cac:PostalAddress>
                 <cbc:StreetName><![CDATA[{$rechnung.kopf.strasse}]]></cbc:StreetName>
+{if !empty($rechnung.kopf.abteilung) or !empty($rechnung.adresse.unterabteilung)}
+                <cbc:AdditionalStreetName><![CDATA[{($rechnung.kopf.abteilung|cat:' '|cat:$rechnung.kopf.unterabteilung)|trim}]]></cbc:AdditionalStreetName>
+{/if}
                 <cbc:CityName><![CDATA[{$rechnung.kopf.ort}]]></cbc:CityName>
                 <cbc:PostalZone><![CDATA[{$rechnung.kopf.plz}]]></cbc:PostalZone>
+{if !empty($rechnung.kopf.adresszusatz)}
+                <cac:AddressLine>
+                    <cbc:Line><![CDATA[{$rechnung.kopf.adresszusatz}]]></cbc:Line>
+                </cac:AddressLine>
+{/if}
                 <cac:Country>
                     <cbc:IdentificationCode><![CDATA[{$rechnung.kopf.land}]]></cbc:IdentificationCode>
                 </cac:Country>
             </cac:PostalAddress>
+{if !empty($rechnung.kopf.ustid) or !empty($rechnung.adresse.ustid)}
+            <cac:PartyTaxScheme>
+                <cbc:CompanyID><![CDATA[{if !empty($rechnung.kopf.ustid)}{$rechnung.kopf.ustid}{else}{$rechnung.adresse.ustid}{/if}]]></cbc:CompanyID>
+                <cac:TaxScheme>
+                    <cbc:ID>VAT</cbc:ID>
+                </cac:TaxScheme>
+            </cac:PartyTaxScheme>
+{/if}
             <cac:PartyLegalEntity>
                 <cbc:RegistrationName><![CDATA[{$rechnung.kopf.name}]]></cbc:RegistrationName>
             </cac:PartyLegalEntity>
+{if !empty($rechnung.kopf.ansprechpartner)}
+            <cac:Contact>
+                <cbc:Name><![CDATA[{$rechnung.kopf.ansprechpartner}]]></cbc:Name>
+            </cac:Contact>
+{/if}
         </cac:Party>
     </cac:AccountingCustomerParty>
-{if $rechnung.lieferschein}
+{if !empty($rechnung.lieferschein)}
     <cac:Delivery>
         <cbc:ActualDeliveryDate><![CDATA[{$rechnung.lieferschein.datum}]]></cbc:ActualDeliveryDate>
         <cac:DeliveryLocation>
-{if $rechnung.lieferschein.gln}
+{if !empty($rechnung.lieferschein.gln)}
             <cbc:ID schemeID="0088"><![CDATA[{$rechnung.lieferschein.gln}]]></cbc:ID>
 {/if}
             <cac:Address>
@@ -99,78 +153,118 @@
             </cac:PartyName>
         </cac:DeliveryParty>
     </cac:Delivery>
+{elseif !empty($rechnung.kopf.lieferdatum) and $rechnung.kopf.lieferdatum != '0000-00-00'}
+    <cac:Delivery>
+        <cbc:ActualDeliveryDate><![CDATA[{$rechnung.kopf.lieferdatum}]]></cbc:ActualDeliveryDate>
+    </cac:Delivery>
 {/if}
     <cac:PaymentMeans>
-        <cbc:PaymentMeansCode>{if $rechnung.kopf.zahlungsweise == 'rechnung'}58{/if}</cbc:PaymentMeansCode><!-- https://service.unece.org/trade/uncefact/vocabulary/uncl4461/ -->
+        <cbc:PaymentMeansCode>{$rechnung.kopf.zahlungsweise.code}</cbc:PaymentMeansCode>
+{if !empty($rechnung.kopf.zahlungsweise.konto.id)}
         <cac:PayeeFinancialAccount>
-            <cbc:ID>DE12345678</cbc:ID> <!-- HIER MANUELL IBAN EINTRAGEN -->
+            <cbc:ID><![CDATA[{$rechnung.kopf.zahlungsweise.konto.id}]]></cbc:ID>
+{if !empty($rechnung.kopf.zahlungsweise.konto.name)}
+            <cbc:Name><![CDATA[{$rechnung.kopf.zahlungsweise.konto.name}]]></cbc:Name>
+{/if}
+{if !empty($rechnung.kopf.zahlungsweise.konto.institut)}
+            <cac:FinancialInstitutionBranch>
+                <cbc:ID><![CDATA[{$rechnung.kopf.zahlungsweise.konto.institut}]]></cbc:ID>
+            </cac:FinancialInstitutionBranch>
+{/if}
         </cac:PayeeFinancialAccount>
+{/if}
     </cac:PaymentMeans>
+{if !empty($rechnung.kopf.zahlungsweise.text)}
     <cac:PaymentTerms>
-        <cbc:Note>Zahlungsweise: <![CDATA[{$rechnung.kopf.zahlungsweise}]]></cbc:Note>
+        <cbc:Note><![CDATA[{$rechnung.kopf.zahlungsweise.text}]]></cbc:Note>
     </cac:PaymentTerms>
+{/if}
     <cac:TaxTotal>
-        <cbc:TaxAmount currencyID="{$rechnung.kopf.waehrung}">{($rechnung.steuer_gesamt)|string_format:"%.2f"}</cbc:TaxAmount>
+        <cbc:TaxAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.tax_total_amount|string_format:"%.2f"}</cbc:TaxAmount>
 {foreach from=$rechnung.steuern item=steuerposition}
         <cac:TaxSubtotal>
             <cbc:TaxableAmount currencyID="{$rechnung.kopf.waehrung}">{$steuerposition.umsatz_netto|string_format:"%.2f"}</cbc:TaxableAmount>
-            <cbc:TaxAmount currencyID="{$rechnung.kopf.waehrung}">{($steuerposition.umsatz_brutto-$steuerposition.umsatz_netto)|string_format:"%.2f"}</cbc:TaxAmount>
+            <cbc:TaxAmount currencyID="{$rechnung.kopf.waehrung}">{$steuerposition.steuer_betrag|string_format:"%.2f"}</cbc:TaxAmount>
             <cac:TaxCategory>
-                <cbc:ID>S</cbc:ID>
-                <cbc:Percent>{$steuerposition.prozent}</cbc:Percent>
-                <cac:TaxScheme>                
+                <cbc:ID>{$steuerposition.kategorie|default:'S'}</cbc:ID>
+                <cbc:Percent>{$steuerposition.prozent|string_format:"%.2f"}</cbc:Percent>
+{if !empty($steuerposition.steuertext) and $steuerposition.kategorie != 'S'}
+                <cbc:TaxExemptionReason><![CDATA[{$steuerposition.steuertext}]]></cbc:TaxExemptionReason>
+{/if}
+                <cac:TaxScheme>
                     <cbc:ID>VAT</cbc:ID>
                 </cac:TaxScheme>
             </cac:TaxCategory>
         </cac:TaxSubtotal>
 {/foreach}
     </cac:TaxTotal>
-{foreach from=$rechnung.positionen item=position}
-{assign var="summe_gerundet" value=$summe_gerundet+($position.umsatz_netto_gesamt|string_format:"%.2f")}
-{/foreach}
     <cac:LegalMonetaryTotal>
-        <cbc:LineExtensionAmount currencyID="{$rechnung.kopf.waehrung}">{$summe_gerundet|string_format:"%.2f"}</cbc:LineExtensionAmount>
-        <cbc:TaxExclusiveAmount currencyID="{$rechnung.kopf.waehrung}">{$summe_gerundet|string_format:"%.2f"}</cbc:TaxExclusiveAmount>
-        <cbc:TaxInclusiveAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.umsatz_brutto_gesamt|string_format:"%.2f"}</cbc:TaxInclusiveAmount>
-        <cbc:PayableRoundingAmount currencyID="{$rechnung.kopf.waehrung}">{($rechnung.kopf.soll-$rechnung.umsatz_brutto_gesamt)|string_format:"%.2f"}</cbc:PayableRoundingAmount>
-        <cbc:PayableAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.kopf.soll|string_format:"%.2f"}</cbc:PayableAmount>
+        <cbc:LineExtensionAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.line_extension_amount|string_format:"%.2f"}</cbc:LineExtensionAmount>
+        <cbc:TaxExclusiveAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.tax_exclusive_amount|string_format:"%.2f"}</cbc:TaxExclusiveAmount>
+        <cbc:TaxInclusiveAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.tax_inclusive_amount|string_format:"%.2f"}</cbc:TaxInclusiveAmount>
+{if !empty($rechnung.summen.payable_rounding_amount) and $rechnung.summen.payable_rounding_amount != 0}
+        <cbc:PayableRoundingAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.payable_rounding_amount|string_format:"%.2f"}</cbc:PayableRoundingAmount>
+{/if}
+{if !empty($rechnung.summen.prepaid_amount) and $rechnung.summen.prepaid_amount > 0}
+        <cbc:PrepaidAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.prepaid_amount|string_format:"%.2f"}</cbc:PrepaidAmount>
+{/if}
+        <cbc:PayableAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.payable_amount|string_format:"%.2f"}</cbc:PayableAmount>
     </cac:LegalMonetaryTotal>
-{foreach from=$rechnung.positionen item=position}
+{foreach from=$rechnung.positionen key=posnr item=position}
     <cac:InvoiceLine>
-        <cbc:ID><![CDATA[{$position.bezeichnung}]]></cbc:ID>
-{if $position.beschreibung}        
+        <cbc:ID>{$posnr+1}</cbc:ID>
+{if !empty($position.beschreibung)}
         <cbc:Note><![CDATA[{$position.beschreibung}]]></cbc:Note>
 {/if}
-        <cbc:InvoicedQuantity unitCode="XPP">{$position.menge}</cbc:InvoicedQuantity>
+        <cbc:InvoicedQuantity unitCode="{$position.unit_code|default:'C62'}">{$position.menge}</cbc:InvoicedQuantity>
         <cbc:LineExtensionAmount currencyID="{$rechnung.kopf.waehrung}">{$position.umsatz_netto_gesamt|string_format:"%.2f"}</cbc:LineExtensionAmount>
-<!--         <cac:InvoicePeriod>
-            <cbc:StartDate>2016-01-01</cbc:StartDate>
-            <cbc:EndDate>2016-12-31</cbc:EndDate>
-        </cac:InvoicePeriod> -->
-<!--        <cac:OrderLineReference>
-            <cbc:LineID>6171175.1</cbc:LineID>
-        </cac:OrderLineReference>  -->
         <cac:Item>
-{if $position.beschreibung}        
+{if !empty($position.beschreibung)}
             <cbc:Description><![CDATA[{$position.beschreibung}]]></cbc:Description>
-{/if}        
+{/if}
             <cbc:Name><![CDATA[{$position.bezeichnung}]]></cbc:Name>
+{if !empty($position.artikelnummerkunde)}
+            <cac:BuyersItemIdentification>
+                <cbc:ID><![CDATA[{$position.artikelnummerkunde}]]></cbc:ID>
+            </cac:BuyersItemIdentification>
+{/if}
+{if !empty($position.nummer)}
             <cac:SellersItemIdentification>
-                <cbc:ID>{$position.nummer}</cbc:ID>
+                <cbc:ID><![CDATA[{$position.nummer}]]></cbc:ID>
             </cac:SellersItemIdentification>
-<!--            <cac:CommodityClassification>
-                <cbc:ItemClassificationCode listID="IB">0721-880X</cbc:ItemClassificationCode>
-            </cac:CommodityClassification> -->
+{/if}
+{if !empty($position.ean)}
+            <cac:StandardItemIdentification>
+                <cbc:ID schemeID="0160"><![CDATA[{$position.ean}]]></cbc:ID>
+            </cac:StandardItemIdentification>
+{/if}
+{if !empty($position.herkunftsland)}
+            <cac:OriginCountry>
+                <cbc:IdentificationCode><![CDATA[{$position.herkunftsland}]]></cbc:IdentificationCode>
+            </cac:OriginCountry>
+{/if}
+{if !empty($position.zolltarifnummer)}
+            <cac:CommodityClassification>
+                <cbc:ItemClassificationCode listID="HS"><![CDATA[{$position.zolltarifnummer}]]></cbc:ItemClassificationCode>
+            </cac:CommodityClassification>
+{/if}
             <cac:ClassifiedTaxCategory>
-                <cbc:ID>S</cbc:ID>
-                <cbc:Percent>{$position.steuersatz}</cbc:Percent>
+                <cbc:ID>{$position.steuer_kategorie|default:'S'}</cbc:ID>
+                <cbc:Percent>{$position.steuersatz|string_format:"%.2f"}</cbc:Percent>
                 <cac:TaxScheme>
                     <cbc:ID>VAT</cbc:ID>
                 </cac:TaxScheme>
             </cac:ClassifiedTaxCategory>
         </cac:Item>
         <cac:Price>
-            <cbc:PriceAmount currencyID="{$rechnung.kopf.waehrung}">{$position.umsatz_netto_einzeln}</cbc:PriceAmount>
+            <cbc:PriceAmount currencyID="{$rechnung.kopf.waehrung}">{$position.preis|string_format:"%.4f"}</cbc:PriceAmount>
+{if !empty($position.rabatt_ausweisen)}
+            <cac:AllowanceCharge>
+                <cbc:ChargeIndicator>false</cbc:ChargeIndicator>
+                <cbc:Amount currencyID="{$rechnung.kopf.waehrung}">{$position.preis_rabatt|string_format:"%.4f"}</cbc:Amount>
+                <cbc:BaseAmount currencyID="{$rechnung.kopf.waehrung}">{$position.preis_basis|string_format:"%.4f"}</cbc:BaseAmount>
+            </cac:AllowanceCharge>
+{/if}
         </cac:Price>
     </cac:InvoiceLine>
 {/foreach}

@@ -44482,6 +44482,17 @@
                     "Comment": ""
                 },
                 {
+                    "Field": "rechnungstyp",
+                    "Type": "int",
+                    "Collation": null,
+                    "Null": "NO",
+                    "Key": "",
+                    "Default": "0",
+                    "Extra": "",
+                    "Privileges": "select,insert,update,references",
+                    "Comment": ""
+                },
+                {
                     "Field": "rechnung_smarty_template",
                     "Type": "int(11)",
                     "Collation": null,
@@ -84488,7 +84499,7 @@
                     "Collation": null,
                     "Null": "YES",
                     "Key": "",
-                    "Default": "0",
+                    "Default": null,
                     "Extra": "",
                     "Privileges": "select,insert,update,references",
                     "Comment": ""
@@ -118352,6 +118363,28 @@
                     "Field": "modul",
                     "Type": "varchar(64)",
                     "Collation": "utf8mb3_general_ci",
+                    "Null": "NO",
+                    "Key": "",
+                    "Default": null,
+                    "Extra": "",
+                    "Privileges": "select,insert,update,references",
+                    "Comment": ""
+                },
+                {
+                    "Field": "UNTDID4461",
+                    "Type": "varchar(5)",
+                    "Collation": "utf8mb3_general_ci",
+                    "Null": "NO",
+                    "Key": "",
+                    "Default": null,
+                    "Extra": "",
+                    "Privileges": "select,insert,update,references",
+                    "Comment": ""
+                },
+                {
+                    "Field": "konto",
+                    "Type": "int",
+                    "Collation": "",
                     "Null": "NO",
                     "Key": "",
                     "Default": null,
