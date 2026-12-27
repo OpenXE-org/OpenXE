@@ -99,8 +99,16 @@
 {/if}
             <cac:PostalAddress>
                 <cbc:StreetName><![CDATA[{$rechnung.kopf.strasse}]]></cbc:StreetName>
+{if !empty($rechnung.kopf.abteilung) or !empty($rechnung.adresse.unterabteilung)}
+                <cbc:AdditionalStreetName><![CDATA[{($rechnung.kopf.abteilung|cat:' '|cat:$rechnung.kopf.unterabteilung)|trim}]]></cbc:AdditionalStreetName>
+{/if}
                 <cbc:CityName><![CDATA[{$rechnung.kopf.ort}]]></cbc:CityName>
                 <cbc:PostalZone><![CDATA[{$rechnung.kopf.plz}]]></cbc:PostalZone>
+{if !empty($rechnung.kopf.adresszusatz)}
+                <cac:AddressLine>
+                    <cbc:Line><![CDATA[{$rechnung.kopf.adresszusatz}]]></cbc:Line>
+                </cac:AddressLine>
+{/if}
                 <cac:Country>
                     <cbc:IdentificationCode><![CDATA[{$rechnung.kopf.land}]]></cbc:IdentificationCode>
                 </cac:Country>
