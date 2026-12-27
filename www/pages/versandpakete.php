@@ -52,6 +52,7 @@ class Versandpakete {
         $this->app->ActionHandler("lieferung", "versandpakete_lieferung");
         $this->app->ActionHandler("stapelverarbeitung", "versandpakete_stapelverarbeitung");
         $this->app->ActionHandler("paketmarke", "versandpakete_paketmarke");
+        $this->app->ActionHandler("restlabel", "versandpakete_restlabel");
         $this->app->ActionHandler("delete", "versandpakete_delete");
         $this->app->ActionHandler("deletepos", "versandpakete_deletepos");
         $this->app->ActionHandler("minidetail", "versandpakete_minidetail");
@@ -488,6 +489,56 @@ class Versandpakete {
     function versandpakete_menu() {
         $this->app->erp->MenuEintrag("index.php?module=versandpakete&action=lieferungen", "Lieferungen");
         $this->app->erp->MenuEintrag("index.php?module=versandpakete&action=list", "Versandpakete");
+        $this->versandpakete_restlabel_hinweis();
+    }
+
+    /**
+     * Printers holding back a label of the current user until a second one arrives (2 labels per sheet)
+     */
+    private function versandpakete_restlabel_drucker() : array {
+        $result = [];
+        $drucker = $this->app->DB->SelectArr("SELECT id, name, anbindung FROM drucker WHERE aktiv = 1 AND anbindung = 'NetworkPrinter'");
+        if (empty($drucker)) {
+            return $result;
+        }
+        $modul = $this->app->erp->LoadModul('drucker');
+        foreach ($drucker as $row) {
+            $printer = $modul->loadPrinterModul($row['anbindung'], $row['id']);
+            if (empty($printer) || !method_exists($printer, 'getPendingLabelSince')) {
+                continue;
+            }
+            $since = $printer->getPendingLabelSince();
+            if ($since !== null) {
+                $result[] = ['name' => $row['name'], 'since' => $since, 'printer' => $printer];
+            }
+        }
+        return $result;
+    }
+
+    private function versandpakete_restlabel_hinweis() {
+        $id = $this->app->Secure->GetGET('action') == 'edit' ? (int) $this->app->Secure->GetGET('id') : 0;
+        foreach ($this->versandpakete_restlabel_drucker() as $row) {
+            $text = "1 Label wartet seit ".date('d.m.Y H:i', $row['since'])." auf ein zweites (Drucker ".htmlspecialchars($row['name']).").";
+            $link = "<a class=\"button button-secondary\" href=\"index.php?module=versandpakete&action=restlabel&id=".$id."\">Restlabel jetzt drucken</a>";
+            $this->app->Tpl->addMessage('info', $text." ".$link, true, 'PAGE');
+        }
+    }
+
+    function versandpakete_restlabel() {
+        $id = (int) $this->app->Secure->GetGET('id');
+        $msg = '';
+        foreach ($this->versandpakete_restlabel_drucker() as $row) {
+            if ($row['printer']->printPendingLabel()) {
+                $msg .= "<div class=\"success\">Restlabel wurde gedruckt (Drucker ".htmlspecialchars($row['name']).").</div>";
+            } else {
+                $msg .= "<div class=\"error\">Restlabel konnte nicht gedruckt werden und bleibt in der Warteschlange (Drucker ".htmlspecialchars($row['name']).").</div>";
+            }
+        }
+        if ($msg === '') {
+            $msg = "<div class=\"info\">Es wartet kein Label.</div>";
+        }
+        $ziel = $id > 0 ? "action=edit&id=".$id : "action=lieferungen";
+        $this->app->Location->execute("index.php?module=versandpakete&".$ziel."&msg=".$this->app->erp->base64_url_encode($msg));
     }
 
     function versandpakete_status_select() {
