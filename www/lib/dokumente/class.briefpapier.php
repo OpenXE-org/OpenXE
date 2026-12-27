@@ -106,13 +106,7 @@ class Briefpapier extends SuperFPDF {
     }
     else if($hintergrund=='logo')
     {
-      $logo = $this->app->erp->getSettingsFile('logo');
-      $filename = $this->app->erp->GetTMP().$this->app->Conf->WFdbname.'_logo.jpg';
-      if ($handle = fopen($filename, 'w')) {
-        fwrite($handle, $logo);
-        fclose($handle);
-      }
-      $this->logofile = $this->app->erp->GetTMP().$this->app->Conf->WFdbname.'_logo.jpg';
+      $this->logofile = $this->loadStationeryLogo();
       $this->briefpapier='';
     }
     else if($hintergrund=='briefpapier')
@@ -693,9 +687,9 @@ class Briefpapier extends SuperFPDF {
     // add rabatt
     if($rdata['price']!='-' && is_numeric($rdata['price'])){
       if($rdata['rabatt'] == 100){
-        $rdata['tprice'] = round($rdata['amount'] * ((double)$rdata['price'] - (double)($rdata['price'] / 100.00 * (double)$rdata['rabatt'])), 13);
+        $rdata['tprice'] = round($rdata['amount'] * ((float)$rdata['price'] - (float)($rdata['price'] / 100.00 * (float)$rdata['rabatt'])), 13);
       }else{
-        $rdata['tprice'] = $rdata['amount'] * ((double)$rdata['price'] - (double)($rdata['price'] / 100.00 * (double)$rdata['rabatt']));
+        $rdata['tprice'] = $rdata['amount'] * ((float)$rdata['price'] - (float)($rdata['price'] / 100.00 * (float)$rdata['rabatt']));
       }
     }
     else {
@@ -991,7 +985,7 @@ class Briefpapier extends SuperFPDF {
       $this->Line(0,210,5,210);
     }
     if($this->logofile!='')
-      $this->Image($this->logofile,15,10,110);
+      $this->drawStationeryLogo($this->logofile);
 
     if($this->barcode!='' && $this->briefpapier==''){
       //$this->Rotate(90);
@@ -3062,12 +3056,12 @@ class Briefpapier extends SuperFPDF {
                 //if(($this->anrede=="firma" || $this->app->erp->AnzeigeBelegNetto($this->anrede,$projekt) || $this->doctype=="bestellung" || $this->getStyleElement("immernettorechnungen",$projekt)=="1")
                 //&& $this->getStyleElement("immerbruttorechnungen",$projekt)!="1")
                 if(!$inventurohnepreis){
-                  $this->Cell_typed($priceWidth, $cellhoehe, $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['price']), 0, 0, 'R');
+                  $this->Cell_typed($priceWidth, $cellhoehe, $item['ohnepreis'] ? '' : $this->formatMoney((float)$item['price']), 0, 0, 'R');
                 }
               }
               else{
                 if(!$inventurohnepreis){
-                  $this->Cell_typed($priceWidth, $cellhoehe, $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['price'] * $item['tmptax']), 0, 0, 'R');
+                  $this->Cell_typed($priceWidth, $cellhoehe, $item['ohnepreis'] ? '' : $this->formatMoney((float)$item['price'] * $item['tmptax']), 0, 0, 'R');
                 }
               }
             } else
@@ -3079,7 +3073,7 @@ class Briefpapier extends SuperFPDF {
               } // text alternativ zu preis
               else {
                 if(!$inventurohnepreis){
-                  $this->Cell_typed($priceWidth,$cellhoehe,$item['ohnepreis']?'':$this->formatMoney((double)$item['price']),0,0,'R');
+                  $this->Cell_typed($priceWidth,$cellhoehe,$item['ohnepreis']?'':$this->formatMoney((float)$item['price']),0,0,'R');
                 }
               }
             }
@@ -3184,13 +3178,13 @@ class Briefpapier extends SuperFPDF {
               {
                 if(!$inventurohnepreis){
 //                  $this->Cell_typed($priceWidth,$cellhoehe,$item['ohnepreis']?'':$this->formatMoney((double)$item['tprice']),0,0,'R');
-                    $price_displayed = $item['ohnepreis']?'':$this->formatMoney((double)$item['tprice']);
+                    $price_displayed = $item['ohnepreis']?'':$this->formatMoney((float)$item['tprice']);
                 }
               }
               else{
                 if(!$inventurohnepreis){
 //                  $this->Cell_typed($priceWidth, $cellhoehe, $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['tprice'] * $item['tmptax']), 0, 0, 'R');
-                    $price_displayed = $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['tprice'] * $item['tmptax']);
+                    $price_displayed = $item['ohnepreis'] ? '' : $this->formatMoney((float)$item['tprice'] * $item['tmptax']);
                 }
               }
 
@@ -3203,11 +3197,11 @@ class Briefpapier extends SuperFPDF {
           // if(($this->anrede=="firma" || $this->app->erp->AnzeigeBelegNetto($this->anrede,$projekt) || $this->doctype=="bestellung" || $this->getStyleElement("immernettorechnungen",$projekt)=="1")
           //       && $this->getStyleElement("immerbruttorechnungen",$projekt)!="1")
             if(!$inventurohnepreis){
-              $this->Cell_typed($priceWidth,$cellhoehe,$item['ohnepreis']?'':$this->formatMoney((double)$item['price']),0,0,'R');
+              $this->Cell_typed($priceWidth,$cellhoehe,$item['ohnepreis']?'':$this->formatMoney((float)$item['price']),0,0,'R');
             }
           else{
             if(!$inventurohnepreis){
-              $this->Cell_typed($priceWidth, $cellhoehe, $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['price'] * $item['tmptax']), 0, 0, 'R');
+              $this->Cell_typed($priceWidth, $cellhoehe, $item['ohnepreis'] ? '' : $this->formatMoney((float)$item['price'] * $item['tmptax']), 0, 0, 'R');
             }
           }
         }                        
@@ -3225,13 +3219,13 @@ class Briefpapier extends SuperFPDF {
                 //   && $this->getStyleElement("immerbruttorechnungen",$projekt)!="1")
                 if(!$inventurohnepreis){
 //                  $this->Cell_typed($sumWidth, $cellhoehe, $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['tprice']), 0, 0, 'R');
-                  $price_displayed = $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['tprice']);
+                  $price_displayed = $item['ohnepreis'] ? '' : $this->formatMoney((float)$item['tprice']);
                 }
               }
               else{
                 if(!$inventurohnepreis){
 //                  $this->Cell_typed($sumWidth, $cellhoehe, $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['tprice'] * $item['tmptax']), 0, 0, 'R');
-                  $price_displayed = $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['tprice'] * $item['tmptax']);
+                  $price_displayed = $item['ohnepreis'] ? '' : $this->formatMoney((float)$item['tprice'] * $item['tmptax']);
                 }
               }
             }
@@ -3241,13 +3235,13 @@ class Briefpapier extends SuperFPDF {
                 //   && $this->getStyleElement("immerbruttorechnungen",$projekt)!="1")
                 if(!$inventurohnepreis){
 //                  $this->Cell_typed($sumWidth, $cellhoehe, $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['tprice']), 0, 0, 'R');
-                  $price_displayed = $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['tprice']);
+                  $price_displayed = $item['ohnepreis'] ? '' : $this->formatMoney((float)$item['tprice']);
                 }
               }
               else{
                 if(!$inventurohnepreis){
 //                  $this->Cell_typed($sumWidth, $cellhoehe, $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['tprice'] * $item['tmptax']), 0, 0, 'R');
-                  $price_displayed = $item['ohnepreis'] ? '' : $this->formatMoney((double)$item['tprice'] * $item['tmptax']);
+                  $price_displayed = $item['ohnepreis'] ? '' : $this->formatMoney((float)$item['tprice'] * $item['tmptax']);
                 }
               }
             }
@@ -4257,7 +4251,7 @@ class Briefpapier extends SuperFPDF {
       $this->Cell_typed($differenz_wegen_abstand,2,'',0);
       if($this->getStyleElement('kleinunternehmer')!='1' && $this->doctype!='zahlungsavis'){
         $nettoText = $this->app->erp->Beschriftung('dokument_gesamtnetto');
-        $nettoAmount = $this->formatMoney(round((double)$this->totals['totalArticles'], 2), 2).' '.$this->waehrung;
+        $nettoAmount = $this->formatMoney(round((float)$this->totals['totalArticles'], 2), 2).' '.$this->waehrung;
         $doctype = $this->doctype;
         $doctypeid = !empty($this->doctypeid)?$this->doctypeid: $this->id;
         $this->app->erp->RunHook('class_briefpapier_render_netto', 4, $doctype, $doctypeid, $nettoText, $nettoAmount);
@@ -4279,14 +4273,14 @@ class Briefpapier extends SuperFPDF {
       if(isset($this->totals['priceOfDispatch'])) {
         $this->Cell_typed($differenz_wegen_abstand,2,'',0);
         $this->Cell_typed(30,5,$versand,0,'L','L');
-        $this->Cell_typed(40,5,$this->formatMoney((double)$this->totals['priceOfDispatch'], 2).' '.$this->waehrung,0,0,'R');
+        $this->Cell_typed(40,5,$this->formatMoney((float)$this->totals['priceOfDispatch'], 2).' '.$this->waehrung,0,0,'R');
       }
       //$this->Ln();
 
       if(isset($this->totals['priceOfPayment']) && $this->totals['priceOfPayment']!='0.00'){
         $this->Cell_typed($differenz_wegen_abstand,2,'',0);
         $this->Cell_typed(30,5,$this->totals['modeOfPayment'],0,'L','L');
-        $this->Cell_typed(40,5,$this->formatMoney((double)$this->totals['priceOfPayment'], 2).' '.$this->waehrung,0,0,'R');
+        $this->Cell_typed(40,5,$this->formatMoney((float)$this->totals['priceOfPayment'], 2).' '.$this->waehrung,0,0,'R');
         $this->Ln();
       }
 
@@ -4315,7 +4309,7 @@ class Briefpapier extends SuperFPDF {
           else {
             $this->Cell_typed(30,3,$this->app->erp->Beschriftung('dokument_inklmwst').' '.$this->app->erp->GetSteuersatzNormal(false,$this->id,$this->table).' %',0,0,'L');
           }
-          $this->Cell_typed(40,3,$this->formatMoney((double)$this->totals['totalTaxV'], 2).' '.$this->waehrung,0,0,'R');
+          $this->Cell_typed(40,3,$this->formatMoney((float)$this->totals['totalTaxV'], 2).' '.$this->waehrung,0,0,'R');
         } else {
           //kleinunternehmer
           $this->Cell_typed(30,3,'',0,0,'L');
@@ -4340,7 +4334,7 @@ class Briefpapier extends SuperFPDF {
             $this->Cell_typed(30,3,$this->app->erp->Beschriftung('dokument_inklmwst').' '.$this->app->erp->GetSteuersatzErmaessigt(false,$this->id,$this->table).' %',0,0,'L');
             }
 
-          $this->Cell_typed(40,3,$this->formatMoney(round((double)$this->totals['totalTaxR'],2), 2).' '.$this->waehrung,0,0,'R');
+          $this->Cell_typed(40,3,$this->formatMoney(round((float)$this->totals['totalTaxR'],2), 2).' '.$this->waehrung,0,0,'R');
         } else {
           //kleinunternehmer
           $this->Cell_typed(30,3,'',0,0,'L');
@@ -4445,10 +4439,10 @@ class Briefpapier extends SuperFPDF {
     }
     else {
       if($this->getStyleElement('kleinunternehmer')!='1'){
-        $this->Cell_typed(40, 5, $this->formatMoney(round((double)$this->totals['total'], 2), 2) . ' ' . $this->waehrung, 0, 0, 'R');
+        $this->Cell_typed(40, 5, $this->formatMoney(round((float)$this->totals['total'], 2), 2) . ' ' . $this->waehrung, 0, 0, 'R');
       }
       else{
-        $this->Cell_typed(40, 5, $this->formatMoney(round((double)$this->totals['totalArticles'], 2), 2) . ' ' . $this->waehrung, 0, 0, 'R');
+        $this->Cell_typed(40, 5, $this->formatMoney(round((float)$this->totals['totalArticles'], 2), 2) . ' ' . $this->waehrung, 0, 0, 'R');
       }
     }
 

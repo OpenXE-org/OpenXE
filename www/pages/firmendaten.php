@@ -495,7 +495,9 @@ class Firmendaten  {
     }
     $logo = $this->app->DB->Select("SELECT logo FROM firmendaten WHERE firma='$id'");
     $logo_type = $this->app->erp->Firmendaten('logo_type');
-    $endung = str_replace('image/','',$logo_type);
+    $endung = $logo_type === 'image/svg+xml' ? 'svg' : str_replace('image/','',$logo_type);
+    header('X-Content-Type-Options: nosniff');
+    header("Content-Security-Policy: sandbox; default-src 'none'");
 
     header('Content-type: '.$logo_type);
     header('Content-Disposition: attachment; filename="logo.'.$endung.'"');
@@ -902,12 +904,36 @@ class Firmendaten  {
         }
       }
 
+      $logoLayout = [];
+      foreach (erpAPI::STATIONERY_LOGO_MM as $key => $default) {
+        $raw = $this->app->Secure->GetPOST($key);
+        if ($raw === null || $raw === '') continue;
+        $value = str_replace(',', '.', $raw);
+        if (!preg_match('/^\d{1,3}(?:\.\d{1,2})?$/D', $value) || ($key === 'logo_breite' && (float)$value <= 0)) {
+          $error .= 'Bitte die Logomasse in Millimetern angeben. Die Breite muss positiv sein.<br>';
+          break;
+        }
+        $logoLayout[$key] = $value;
+      }
       if(!empty($_FILES['logo']['tmp_name']) && $_FILES['logo']['size']>0) {
-        $logo_error = $this->app->erp->checkImage($_FILES['logo']);
-        if($logo_error=='') {
-          if(!($logo = $this->app->erp->uploadSettigsImage($_FILES['logo'],'logo'))){
-            $logo = $this->app->erp->uploadImageIntoDB($_FILES['logo']);
+        $path = $_FILES['logo']['tmp_name'];
+        require_once __DIR__.'/../lib/class.stationerylogo.php';
+        try {
+          if (filesize($path) >= 16777216) throw new RuntimeException('Das Logo muss kleiner als 16 MiB sein.');
+          $bytes = file_get_contents($path);
+          $info = @getimagesizefromstring($bytes);
+          if ($info && in_array($info['mime'], ['image/jpeg','image/png','image/webp','image/avif'], true)) {
+            StationeryLogo::decodeRaster($bytes, $info);
+            $mime = $info['mime'];
+          } else {
+            StationeryLogo::svgPdf($bytes, $this->app->erp->GetTMP());
+            $mime = 'image/svg+xml';
           }
+        } catch (RuntimeException $exception) {
+          $logo_error = $exception->getMessage();
+        }
+        if($logo_error=='') {
+          $logo = ['image' => base64_encode($bytes), 'type' => $mime];
           $data['hintergrund'] = 'logo';
           $data['briefpapier2vorhanden'] = 0;
           $this->app->erp->FirmendatenSet('logo_type',$logo['type']);
@@ -918,10 +944,9 @@ class Firmendaten  {
           $error .= "$logo_error<br>";
         }
       }
-      if ($data['hintergrund'] === 'logo') {
+      if ($logo_error === '' && $data['hintergrund'] === 'logo') {
         //pruefe ob logo vorhanden
-        $logo = $this->app->erp->getSettingsFile('logo');
-        if(strlen($logo)<10){
+        if (!$this->app->DB->Select("SELECT LENGTH(logo) FROM firmendaten WHERE firma='$id' LIMIT 1")) {
           $error .= 'Geben Sie bitte ein Logo zum Hochladen an.<br>';
         }
       }
@@ -996,6 +1021,9 @@ class Firmendaten  {
 
       if($error=='')
       {
+        foreach ($logoLayout as $key => $value) {
+          $this->app->erp->FirmendatenSet($key, $value);
+        }
         $vorhanden = $this->app->DB->Select("SELECT id FROM firmendaten WHERE firma='$id' LIMIT 1");
 
         if(!is_numeric($vorhanden)) {
@@ -1330,15 +1358,14 @@ class Firmendaten  {
     }
 
 
+    foreach (erpAPI::STATIONERY_LOGO_MM as $key => $default) {
+      $value = $this->app->erp->Firmendaten($key);
+      $this->app->Tpl->Set(strtoupper($key), is_numeric($value) ? (float)$value : $default);
+    }
     $hintergrund=$this->app->erp->Firmendaten("hintergrund");
     $hintergrund_size = 0;
-    switch($hintergrund) {
-      case "briefpapier":
-        $hintergrund_size = strlen($this->app->erp->getSettingsFile('briefpapier'));
-        break;
-      case "logo":
-        $hintergrund_size = strlen($this->app->erp->getSettingsFile('logo'));
-      break;
+    if ($hintergrund === 'briefpapier') {
+      $hintergrund_size = strlen($this->app->erp->getSettingsFile('briefpapier'));
     }
 
     if($hintergrund_size/1000 > 100){

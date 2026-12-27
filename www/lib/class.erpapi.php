@@ -32,6 +32,7 @@ use Xentral\Modules\SuperSearch\Scheduler\SuperSearchFullIndexTask;
 
 class erpAPI
 {
+  const STATIONERY_LOGO_MM = ['logo_links' => 15, 'logo_oben' => 10, 'logo_breite' => 110];
   var $verbrauchslagervorhanden = null;
   var $commonreadonly=0;
   var $menucounter=0;
@@ -1172,25 +1173,25 @@ public function NavigationHooks(&$menu)
   }
 
   // @refactor DbHelper Komponente
-  function FormatDate(string $spalte, string $alias = null)
+  function FormatDate(string $spalte, ?string $alias = null)
   {
     return $this->add_alias("DATE_FORMAT($spalte,'%d.%m.%Y')", $alias);
   }
 
   // @refactor DbHelper Komponente
-  function FormatDateShort(string $spalte, string $alias = null)
+  function FormatDateShort(string $spalte, ?string $alias = null)
   {
     return $this->add_alias("DATE_FORMAT($spalte,'%d.%m.%y')", $alias);
   }
 
   // @refactor DbHelper Komponente
-  function FormatDateTimeShort(string $spalte, string $alias = null)
+  function FormatDateTimeShort(string $spalte, ?string $alias = null)
   {
     return $this->add_alias("DATE_FORMAT($spalte,'%d.%m.%y %H:%i')", $alias);
   }
 
   // @refactor DbHelper Komponente
-  function FormatDateTime(string $spalte, string $alias = null)
+  function FormatDateTime(string $spalte, ?string $alias = null)
   {
     return $this->add_alias("DATE_FORMAT($spalte,'%d.%m.%Y %H:%i:%s')", $alias);
   }
@@ -8134,6 +8135,9 @@ public function activateCleanerOnce()
 function StandardFirmendatenWerte()
 {
   $this->NeueFirmendatenWerteSammeln(true);
+  foreach (self::STATIONERY_LOGO_MM as $key => $default) {
+    $this->AddNeuenFirmendatenWert($key, 'varchar', '16', '', $default, $default, 0, 0);
+  }
   $this->AddNeuenFirmendatenWert( 'absender', 'varchar', '1024', '', 'Musterfirma GmbH | Musterweg 5 | 12345 Musterstadt', '', 1, 0);
   $this->AddNeuenFirmendatenWert( 'sichtbar', 'int', '1', '', '1', '1', 0, 0);
   $this->AddNeuenFirmendatenWert( 'barcode', 'int', '1', '', '1', '0', 0, 0);
@@ -9942,7 +9946,7 @@ function SendPaypalFromAuftrag($auftrag, $test = false)
     }
 
     // @refactor POS Modul
-    function RKSVSignatur($projekt,$rechnungid=0,$normaltax,$discount1,$discount2,$special,$zero,$type="normal")
+    function RKSVSignatur($projekt,$rechnungid,$normaltax,$discount1,$discount2,$special,$zero,$type="normal")
     {
       $obj = $this->app->erp->LoadModul('pos');
       if(!empty($obj) && method_exists($obj,'RKSVSignatur')){
@@ -12592,8 +12596,8 @@ function SendPaypalFromAuftrag($auftrag, $test = false)
         $this->app->DB->Update("UPDATE auftrag SET porto_ok='1' WHERE id='$auftrag' LIMIT 1");
       }
       else{
-        $portoFreeLimit = (double) $this->app->DB->Select("SELECT portofreiab FROM adresse WHERE id={$adresse} LIMIT 1");
-        $parcelValue = (double) $auftragarr['gesamtsumme'];
+        $portoFreeLimit = (float) $this->app->DB->Select("SELECT portofreiab FROM adresse WHERE id={$adresse} LIMIT 1");
+        $parcelValue = (float) $auftragarr['gesamtsumme'];
 
         if(!empty($portoFreeLimit) && !empty($parcelValue) && $parcelValue > $portoFreeLimit){
           $this->app->DB->Update("UPDATE auftrag SET porto_ok='1' WHERE id='$auftrag' LIMIT 1");
@@ -16380,7 +16384,7 @@ function Gegenkonto($ust_befreit,$ustid='', $doctype = '', $doctypeId = 0)
     return $result;
   }
 
-  function ImportvorlageImport($id = 0, $importvorlage = '', string $file_contents) {
+  function ImportvorlageImport($id, $importvorlage, string $file_contents) {
     $obj = $this->LoadModul('importvorlage');
     if(!empty($obj) && method_exists($obj, 'ImportvorlageDo'))
     {
@@ -19601,7 +19605,7 @@ function SeriennummernLog($artikel, $lagerplatz, $seriennummer, $eingang, $inter
     }
   }
 
-function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert, $fifo=0, $projekt=0, $grund="",$doctype="",$doctypeid)
+function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert, $fifo, $projekt, $grund,$doctype,$doctypeid)
 {
   $mindesthaltbarkeitsdatum = $this->app->DB->Select("SELECT mindesthaltbarkeitsdatum FROM artikel WHERE id = '$artikel' LIMIT 1");
   $chargenverwaltung = $this->app->DB->Select("SELECT chargenverwaltung FROM artikel WHERE id = '$artikel' LIMIT 1");
@@ -29276,7 +29280,7 @@ function Firmendaten($field,$projekt="")
               {
                 $originalwaehrung = $ek['waehrung'];
                 $originalpreis = $ek['preis'];
-                $ekpreis = (double)$this->GetEinkaufspreisWaehrung($ek['artikel'],$ek['menge'],$waehrung,$originalwaehrung, $originalpreis);
+                $ekpreis = (float)$this->GetEinkaufspreisWaehrung($ek['artikel'],$ek['menge'],$waehrung,$originalwaehrung, $originalpreis);
                 if($originalwaehrung == '')$originalwaehrung = 'EUR';
                 switch($typ)
                 {
@@ -38161,7 +38165,7 @@ function Firmendaten($field,$projekt="")
         }
 
         //if(0 < $typ[2] && $typ[2] < 4)
-        if($typ[2]==$typcheck)
+        if($typ !== false && $typ[2]==$typcheck)
         {
           if($size<$fileSizeLimit)
           {
