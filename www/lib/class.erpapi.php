@@ -2233,7 +2233,7 @@ public function NavigationHooks(&$menu)
     function RechnungArchivieren($id) {
         $sql = "SELECT xmlrechnung FROM rechnung WHERE id = '".$id."' LIMIT 1";
         $xmlrechnung = $this->app->DB->Select($sql);
-        if ($xmlrechnung) {
+        if ($this->GetXMLRechnungstypenDoctypeFromDBValueIsXML($xmlrechnung)) {
             $rechnungsmodul = $this->app->loadModule('rechnung', false);
             return($rechnungsmodul->RechnungArchiviereXML($id));
         } else {
@@ -15410,7 +15410,7 @@ function Gegenkonto($ust_befreit,$ustid='', $doctype = '', $doctypeId = 0)
     if($id > 0)
     {
 
-      if (!$xmlrechnung) {
+      if (!$this->GetXMLRechnungstypenDoctypeFromDBValueIsXML($xmlrechnung)) {
           $this->app->erp->BriefpapierHintergrunddisable = false;
           if(class_exists('RechnungPDFCustom'))
           {
@@ -23616,7 +23616,7 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
       {
         // sende
         $xmlrechnung = $this->app->DB->Select("SELECT xmlrechnung FROM rechnung WHERE id ='".$id."' LIMIT 1");
-        if ($xmlrechnung) {
+        if ($this->GetXMLRechnungstypenDoctypeFromDBValueIsXML($xmlrechnung)) {
             $xmlrechnungresult = $this->app->erp->GetXMLRechnung($id);
             if ($xmlrechnungresult['success']) {
                 $tmpfile = $xmlrechnungresult['xml'];
@@ -29302,10 +29302,6 @@ function Firmendaten($field,$projekt="")
         );
       }
 
-      function GetXMLRechnungstypRelevantFile($key) {
-        return(SELF::xmlrechnungstypen[$key]['doc']);
-      }
-
       function GetXMLRechnungstypenDBvaluesFromDoc($doc) {
         return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($doc) { return $v['doc'] == $doc;}),'dbvalue'));
       }
@@ -29317,6 +29313,15 @@ function Firmendaten($field,$projekt="")
       function GetXMLRechnungstypenCodeFromDBValue($dbvalue) {
         return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return $v['dbvalue'] == $dbvalue;}),'code')[0]);
       }
+
+      function GetXMLRechnungstypenDoctypeFromDBValue($dbvalue) {
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return $v['dbvalue'] == $dbvalue;}),'doc')[0]);
+      }
+
+      function GetXMLRechnungstypenDoctypeFromDBValueIsXML($dbvalue) {
+        return($this->GetXMLRechnungstypenDoctypeFromDBValue($dbvalue) == 'xml');
+      }
+
 
       function BelegFreigabe($beleg,$id)
       {

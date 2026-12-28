@@ -1804,7 +1804,7 @@ class Rechnung extends GenRechnung
       $Brief = new Briefpapier($this->app);
       if($Brief->zuArchivieren($id, "rechnung"))
       {
-        if ($xmlrechnung) {
+        if ($this->app->erp->GetXMLRechnungstypenDoctypeFromDBValueIsXML($xmlrechnung)) {
             $archiviere = "archivierexml";
         } else {
             $archiviere = "archivierepdf";
@@ -2306,15 +2306,7 @@ class Rechnung extends GenRechnung
               if(!$v) {
                 continue;
               }
-              $xmlrechnung = $this->app->DB->Select("SELECT xmlrechnung FROM rechnung WHERE id=$v LIMIT 1");
-              $checkpapier = $this->app->DB->Select(
-                "SELECT a.rechnung_papier FROM rechnung AS r
-                LEFT JOIN adresse AS a ON r.adresse=a.id
-                WHERE r.id='$v'
-                LIMIT 1"
-              );
-
-              if((($checkpapier !=1) || $xmlrechnung) &&
+              if(
                 $this->app->DB->Select(
                   "SELECT r.id
                   FROM rechnung AS r
@@ -2329,23 +2321,6 @@ class Rechnung extends GenRechnung
                 } catch (Throwable $batchException) {
                   $batchMailErrors[] = $batchException->getMessage();
                 }
-              }
-              else if($checkpapier && $drucker && !$xmlrechnung) {
-                $this->app->erp->RechnungArchivieren($v);
-                $projekt = $this->app->DB->Select(
-                  "SELECT projekt FROM rechnung WHERE id='$v' LIMIT 1"
-                );
-                if(class_exists('RechnungPDFCustom')) {
-                  $Brief = new RechnungPDFCustom($this->app,$projekt);
-                }
-                else {
-                  $Brief = new RechnungPDF($this->app,$projekt);
-                }
-                $Brief->GetRechnung($v);
-                $tmpfile = $Brief->displayTMP();
-                $Brief->ArchiviereDocument();
-                $this->app->printer->Drucken($drucker,$tmpfile);
-                unlink($tmpfile);
               }
             }
             if (!empty($batchMailErrors)) {
@@ -2405,12 +2380,11 @@ class Rechnung extends GenRechnung
                   sprintf(
                     "SELECT projekt,belegnr,status,usereditid,adresse,
                     DATE_SUB(NOW(), INTERVAL 30 SECOND) < useredittimestamp AS `open`,
-                    xmlrechnung
                     FROM rechnung WHERE id=%d LIMIT 1",
                     $v
                   )
                 );
-                if($reArr['belegnr'] === '' || $reArr['xmlrechnung'] || ($reArr['open'] && $reArr['status'] === 'freigegeben')) {
+                if($reArr['belegnr'] === '' || ($reArr['open'] && $reArr['status'] === 'freigegeben')) {
                   continue;
                 }
                 if($reArr['status'] === 'freigegeben') {
@@ -2440,7 +2414,6 @@ class Rechnung extends GenRechnung
           case 'pdf':
             $tmpfile = [];
             foreach($auswahl as $v) {
-              $xmlrechnung = $this->app->DB->Select("SELECT xmlrechnung FROM rechnung WHERE id=$v LIMIT 1");
               $projekt = $this->app->DB->Select("SELECT projekt FROM rechnung WHERE id=$v LIMIT 1");
               if(class_exists('RechnungPDFCustom')) {
                 $Brief = new RechnungPDFCustom($this->app,$projekt);

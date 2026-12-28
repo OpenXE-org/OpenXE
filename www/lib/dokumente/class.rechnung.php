@@ -659,12 +659,7 @@ class RechnungPDF extends BriefpapierCustom {
     $tmp_name = str_replace(' ','',trim($this->recipient['enterprise']));
     $tmp_name = str_replace('.','',$tmp_name);
 
-    if($titel_abw != "")
-      $this->filename = $datum2."_RE".$belegnr."_INFO.pdf";
-    else
-      $this->filename = $datum2."_RE".$belegnr.".pdf";
-
-    if ($this->app->erp->GetXMLRechnungstypRelevantFile($data['xmlrechnung']) == 'xml') {
+    if ($this->app->erp->GetXMLRechnungstypenDoctypeFromDBValueIsXML($data['xmlrechnung'])) {
         $text = $this->app->erp->Beschriftung("dokument_informationsblatt_zu");
         if (empty($text)) {
             $text = "Informationsblatt zu";
