@@ -101,7 +101,7 @@
 {/if}
             <cac:PostalAddress>
                 <cbc:StreetName><![CDATA[{$rechnung.kopf.strasse}]]></cbc:StreetName>
-{if !empty($rechnung.kopf.abteilung) or !empty($rechnung.adresse.unterabteilung)}
+{if !empty($rechnung.kopf.abteilung) or !empty($rechnung.kopf.unterabteilung)}
                 <cbc:AdditionalStreetName><![CDATA[{($rechnung.kopf.abteilung|cat:' '|cat:$rechnung.kopf.unterabteilung)|trim}]]></cbc:AdditionalStreetName>
 {/if}
                 <cbc:CityName><![CDATA[{$rechnung.kopf.ort}]]></cbc:CityName>
