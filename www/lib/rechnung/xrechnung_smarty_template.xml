@@ -202,11 +202,11 @@
         <cbc:LineExtensionAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.line_extension_amount|string_format:"%.2f"}</cbc:LineExtensionAmount>
         <cbc:TaxExclusiveAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.tax_exclusive_amount|string_format:"%.2f"}</cbc:TaxExclusiveAmount>
         <cbc:TaxInclusiveAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.tax_inclusive_amount|string_format:"%.2f"}</cbc:TaxInclusiveAmount>
-{if !empty($rechnung.summen.payable_rounding_amount) and $rechnung.summen.payable_rounding_amount != 0}
-        <cbc:PayableRoundingAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.payable_rounding_amount|string_format:"%.2f"}</cbc:PayableRoundingAmount>
-{/if}
 {if !empty($rechnung.summen.prepaid_amount) and $rechnung.summen.prepaid_amount > 0}
         <cbc:PrepaidAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.prepaid_amount|string_format:"%.2f"}</cbc:PrepaidAmount>
+{/if}
+{if !empty($rechnung.summen.payable_rounding_amount) and $rechnung.summen.payable_rounding_amount != 0}
+        <cbc:PayableRoundingAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.payable_rounding_amount|string_format:"%.2f"}</cbc:PayableRoundingAmount>
 {/if}
         <cbc:PayableAmount currencyID="{$rechnung.kopf.waehrung}">{$rechnung.summen.payable_amount|string_format:"%.2f"}</cbc:PayableAmount>
     </cac:LegalMonetaryTotal>
