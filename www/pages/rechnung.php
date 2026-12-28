@@ -2611,7 +2611,7 @@ class Rechnung extends GenRechnung
             $this->app->erp->GetXMLRechnungstypenCodeFromDBValue($rechnungstyp).
             (is_null($data['xmlrechnung'])?'':' war '.$this->app->erp->GetXMLRechnungstypenCodeFromDBValue($data['xmlrechnung']))
         );
-        $this->app->DB->Update("UPDATE rechnung SET xmlrechnung = ".$rechnungstyp." WHERE id = '".$id);
+        $this->app->DB->Update("UPDATE rechnung SET xmlrechnung = ".$rechnungstyp." WHERE id = ".$id);
     }
   }
 
