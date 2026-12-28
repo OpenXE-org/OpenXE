@@ -49,13 +49,15 @@
                     <cbc:IdentificationCode><![CDATA[{$rechnung.rechnungssteller.land}]]></cbc:IdentificationCode>
                 </cac:Country>
             </cac:PostalAddress>
+{if !empty($rechnung.rechnungssteller.ustid)}
             <cac:PartyTaxScheme>
-                <cbc:CompanyID><![CDATA[{if !empty($rechnung.rechnungssteller.ustid)}{$rechnung.rechnungssteller.ustid}{else}{$rechnung.rechnungssteller.steuernummer}{/if}]]></cbc:CompanyID>
+                <cbc:CompanyID><![CDATA[{$rechnung.rechnungssteller.ustid}]]></cbc:CompanyID>
                 <cac:TaxScheme>
                     <cbc:ID>VAT</cbc:ID>
                 </cac:TaxScheme>
             </cac:PartyTaxScheme>
-{if !empty($rechnung.rechnungssteller.ustid) and !empty($rechnung.rechnungssteller.steuernummer)}
+{/if}
+{if !empty($rechnung.rechnungssteller.steuernummer)}
             <cac:PartyTaxScheme>
                 <cbc:CompanyID><![CDATA[{$rechnung.rechnungssteller.steuernummer}]]></cbc:CompanyID>
                 <cac:TaxScheme>
