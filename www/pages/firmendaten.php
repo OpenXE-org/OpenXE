@@ -2297,7 +2297,7 @@ class Firmendaten  {
     $data['rechnung_skonto_kontorahmen'] = $this->app->erp->ReplaceKontorahmen(true,$this->app->Secure->POST["rechnung_skonto_kontorahmen"]);
     $data['rechnung_schnelleingabe_konto'] = $this->app->erp->ReplaceKonto(true,$this->app->Secure->POST["rechnung_schnelleingabe_konto"]);
     
-    $data['rechnungstyp'] = $this->app->Secure->POST["rechnungstyp"];
+    $data['rechnungstyp'] = $this->app->DB->real_escape_string($this->app->Secure->POST["rechnungstyp"]);
     $data['rechnungstypsmarty'] = $this->app->DB->real_escape_string($this->app->Secure->POST["rechnungstypsmarty"]);
     
     return $data;
