@@ -29,6 +29,7 @@ class Exportbuchhaltung
     var ZipArchive $zipbelege;
 
     function typen($rechnung, $gutschrift, $verbindlichkeit, $lieferantengutschrift) : array {
+        $xml_db_values = $this->app->erp->GetXMLRechnungstypenDBvaluesFromDoc('xml');
         return(
             array(
                 array(
@@ -51,7 +52,7 @@ class Exportbuchhaltung
                     'Buchungstyp' => 'SR',
                     'document_type' => 2,
                     'do' => $rechnung,
-                    'action' => 'IF(b.xmlrechnung,\'load\',\'print\')'
+                    'action' => 'IF(b.xmlrechnung IN ('.implode(',',$xml_db_values).'),\'load\',\'print\')'
                 ),
                 array(
                     'name' => 'Gutschrift',
@@ -348,7 +349,7 @@ class Exportbuchhaltung
                             $allowed_file_types = array('pdf','xml');
                             $allowed_link_file_types = array('pdf');
                             if ($belege_zu_typ['typ'] == 'rechnung') {
-                                if ($this->app->DB->Select("SELECT xmlrechnung FROM rechnung WHERE id = ".$beleg['id'])) {
+                                if ($this->app->erp->GetXMLRechnungstypenDoctypeFromDBValueIsXML($this->app->DB->Select("SELECT xmlrechnung FROM rechnung WHERE id = ".$beleg['id']))) {
                                     $action = 'load';
                                     $allowed_link_file_types = array('xml');
                                 }
