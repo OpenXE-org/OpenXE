@@ -1318,7 +1318,7 @@ class Rechnung extends GenRechnung
         if (is_array($item)) {
             $this->remove_html_entities_from_array($array[$key]);
         } else {
-            $array[$key] = html_entity_decode($item);
+            $array[$key] = html_entity_decode((string) $item);
         }
     }
   }
