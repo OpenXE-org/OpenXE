@@ -26344,17 +26344,12 @@ function Firmendaten($field,$projekt="")
         return array('offen','bezahlt');
       }
 
-      public function GetZahlungsweise($table = null, $id = null, $projekt = null)
+      public function GetZahlungsweise()
       {
         $extra = $this->app->DB->SelectArr("
               SELECT z.`type`, z.`bezeichnung`
               FROM zahlungsweisen z
-              INNER JOIN 
-              (
-              SELECT `type`, max(projekt) as projekt 
-              FROM zahlungsweisen WHERE aktiv=1 AND projekt = 0 OR projekt = '$projekt'
-              GROUP BY `type`
-              ) t ON z.`type` = t.`type` AND z.`projekt` = t.`projekt`
+              WHERE z.aktiv
         ");
         $cextra = !empty($extra)?count($extra):0;
         for($i=0;$i<$cextra;$i++)
