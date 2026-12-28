@@ -29311,7 +29311,7 @@ function Firmendaten($field,$projekt="")
       }
 
       function GetXMLRechnungstypenCodeFromDBValue($dbvalue) {
-        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return $v['dbvalue'] == $dbvalue;}),'code')[0]);
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return $v['dbvalue'] === $dbvalue;}),'code')[0]);
       }
 
       function GetXMLRechnungstypenDoctypeFromDBValue($dbvalue) {
