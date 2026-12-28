@@ -44487,7 +44487,7 @@
                     "Collation": null,
                     "Null": "NO",
                     "Key": "",
-                    "Default": "0",
+                    "Default": "-1",
                     "Extra": "",
                     "Privileges": "select,insert,update,references",
                     "Comment": ""
