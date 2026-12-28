@@ -16010,7 +16010,6 @@ function IframeDialog($width, $height, $src = "") {
         }  else if (in_array($xmlrechnung['xmlrechnung'],$this->app->erp->GetXMLRechnungstypenDBvaluesFromDoc('xml'))) {
             return("<a href=\"index.php?module=rechnung&action=xml&id=%value%\"><img border=\"0\" src=\"./themes/new/images/xml.svg\" title=\"XML\"></a>");
         } else if (in_array($xmlrechnung['xmlrechnung'],$this->app->erp->GetXMLRechnungstypenDBvaluesFromDoc('pdf'))) {
-        {
            return("<a href=\"index.php?module=rechnung&action=pdf&id=%value%\"><img border=\"0\" src=\"./themes/new/images/pdf.svg\" title=\"PDF\"></a>");
         } else {
             return("");
