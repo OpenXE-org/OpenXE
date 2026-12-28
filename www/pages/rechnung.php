@@ -2560,9 +2560,9 @@ class Rechnung extends GenRechnung
   public function SetXMLRechnung($id) {
 
     $quelle = '';
-    $data = $this->app->DB->SelectRow("SELECT adresse, xmlrechnung FROM rechnung WHERE id = '".$id."' LIMIT 1");
+    $data = $this->app->DB->SelectRow("SELECT adresse, schreibschutz, xmlrechnung FROM rechnung WHERE id = '".$id."' LIMIT 1");
 
-    if (empty($data['adresse'])) {
+    if (empty($data['adresse']) || $data['schreibschutz']) {
         return;
     }
 
@@ -2580,28 +2580,15 @@ class Rechnung extends GenRechnung
         $rechnungstypsmarty = $this->app->erp->Firmendaten('rechnungstypsmarty');
         if (!empty($rechnungstypsmarty)) {
             $belegdata = $this->app->erp->getBelegData('rechnung', $id);
-                        
-            $headers[] = 'Content-type:text/xml';
-            $headers[] = 'Content-Disposition: attachment;filename='.$filename.'.xml';
-            $template_id = $this->GetXMLSmartyTemplate($id);
-            $template = '';
-            if (!empty($template_id)) {
-                $template = (string)$this->app->DB->Select("SELECT template FROM smarty_templates WHERE id = '$template_id' LIMIT 1");
-            }
-            if (empty($template)) {
-                $defaultTemplate = dirname(__DIR__) . '/lib/rechnung/xrechnung_smarty_template.xml';
-                $template = file_get_contents($defaultTemplate);
-            }
             $docService = new \Xentral\Components\Document\DocumentDataService($this->app);
             $belegdata = $docService->prepareElectronicInvoiceData($belegdata);
             $validationErrors = $docService->validateElectronicInvoiceData($belegdata);
-
             $smarty = new Smarty;
             $directory = $this->app->erp->GetTMP().'/smarty/templates';
             $smarty->setCompileDir($directory);
             $smarty->assign('rechnung', $belegdata);
             $output = $smarty->fetch('string:'.$rechnungstypsmarty);
-            $rechnungstyp = $this->app->erp->GetXMLRechnungstypenDBvalueFromCode(strtolower($output));
+            $rechnungstyp = $this->app->erp->GetXMLRechnungstypenDBvalueFromCode(strtolower(trim($output)));
             if (!is_null($rechnungstyp)) {
                 $quelle = "Smarty-Regel";
             }
@@ -2624,7 +2611,7 @@ class Rechnung extends GenRechnung
             $this->app->erp->GetXMLRechnungstypenCodeFromDBValue($rechnungstyp).
             (is_null($data['xmlrechnung'])?'':' war '.$this->app->erp->GetXMLRechnungstypenCodeFromDBValue($data['xmlrechnung']))
         );
-        $this->app->DB->Update("UPDATE rechnung SET xmlrechnung = ".$rechnungstyp." WHERE id = '".$id."' AND schreibschutz <> 1");
+        $this->app->DB->Update("UPDATE rechnung SET xmlrechnung = ".$rechnungstyp." WHERE id = '".$id);
     }
   }
 
