@@ -583,7 +583,8 @@ $tooltip['firmendaten']['edit']['strasse']="Stra&szlig;e der eigenen Firma.";
 $tooltip['firmendaten']['edit']['plz']="Postleitzahl der eigenen Firma.";
 $tooltip['firmendaten']['edit']['ort']="Ort der eigenen Firma.";
 $tooltip['firmendaten']['edit']['land']="2-stelliger ISO Code z.B. DE, AT<br />Dieses Feld dient auch als Vorlage für das Land bei der Neukundenerfassung. Bitte achten Sie deshalb auf korrekte Schreibweise.";
-$tooltip['firmendaten']['edit']['steuernummer']="Umsatzsteuer-ID der eigenen Firma. Optional kann hier auch die Steuernummer eingetragen werden, falls keien Umsatzsteuer-ID vorhanden ist.";
+$tooltip['firmendaten']['edit']['ustid']="Umsatzsteuer-ID der eigenen Firma.";
+$tooltip['firmendaten']['edit']['steuernummer']="Optional";
 $tooltip['firmendaten']['edit']['sepaglaeubigerid']="SEPA Gl&auml;biger ID der eigenen Firma. Wird später im Zahlungsverkehr verwendet.";
 
 // Briefkopf

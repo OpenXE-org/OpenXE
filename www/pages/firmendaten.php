@@ -1091,6 +1091,7 @@ class Firmendaten  {
 			'plz',
 			'ort',
 			'steuernummer',
+			'ustid',
 			'projekt',
 			'steuer_positionen_export',
 			'tabsnavigationfarbe',
@@ -1758,6 +1759,7 @@ class Firmendaten  {
       $this->app->Tpl->Set('PLZ' , $data[0]['plz']);
       $this->app->Tpl->Set('ORT' , $data[0]['ort']);
       $this->app->Tpl->Set('STEUERNUMMER' , $data[0]['steuernummer']);
+      $this->app->Tpl->Set('USTID' , $data[0]['ustid']);
 
       $data[0]['projekt'] = $this->app->DB->Select("SELECT abkuerzung FROM projekt WHERE id='{$data[0]['projekt']}' LIMIT 1");
       $this->app->Tpl->Set('PROJEKT' , $data[0]['projekt']);
@@ -2098,6 +2100,7 @@ class Firmendaten  {
     $this->app->Tpl->Set('PLZ' , $data['plz']);    
     $this->app->Tpl->Set('ORT' , $data['ort']);    
     $this->app->Tpl->Set('STEUERNUMMER' , $data['steuernummer']);
+    $this->app->Tpl->Set('USTID' , $data['ustid']);
 
   }
   /**
@@ -2251,6 +2254,7 @@ class Firmendaten  {
     $data['plz'] = ($this->app->Secure->POST["plz"]);
     $data['ort'] = ($this->app->Secure->POST["ort"]);
     $data['steuernummer'] = ($this->app->Secure->POST["steuernummer"]);
+    $data['ustid'] = ($this->app->Secure->POST["ustid"]);
     $data['projekt'] = ($this->app->Secure->POST["projekt"]);
 
     $data['standardversanddrucker'] = ($this->app->Secure->POST["standardversanddrucker"]);
