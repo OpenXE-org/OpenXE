@@ -841,8 +841,9 @@ class DocumentDataService
             'ort' => (string)$erp->Firmendaten('ort'),
             'plz' => (string)$erp->Firmendaten('plz'),
             'land' => (string)($erp->Firmendaten('land') ?: 'DE'),
-            'steuernummer' => (string)$erp->Firmendaten('steuernummer'),
-            'ustid' => (string)$erp->Firmendaten('ustid'),
+//            'steuernummer' => (string)$erp->Firmendaten('steuernummer'), Hinweis: Momentan wird nur USTID aus Steuernummer umgesetzt
+//            'ustid' => (string)$erp->Firmendaten('ustid'),
+            'ustid' => (string)$erp->Firmendaten('steuernummer'),
             'bank' => (string)$erp->Firmendaten('bank'),
             'iban' => (string)$erp->Firmendaten('iban'),
             'bic' => (string)$erp->Firmendaten('swift'),
