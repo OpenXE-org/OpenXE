@@ -173,6 +173,13 @@ class DocumentDataService
         $adresse = [];
         if ($adresseId > 0) {
             $adresse = $this->app->DB->SelectRow("SELECT * FROM `adresse` WHERE `id` = {$adresseId} LIMIT 1") ?: [];
+            $freifelder = $this->app->erp->getFreifeldNameArr('adresse');
+            $freifelder = (array_filter($freifelder, function($v) { return $v['renamed'];}));
+            foreach ($freifelder as $key => $freifeld) {
+                if (!isset($adresse[$freifeld['name']])) {
+                    $adresse[$freifeld['name']] = $adresse[$key];
+                }
+            }
         }
 
         // 4. Fetch linked documents if available
@@ -776,7 +783,7 @@ class DocumentDataService
         if (empty($rechnungssteller['emailadresseempfang'])) {
             $errors[] = 'Zentrale E-Mail des Rechnungsstellers fehlt (PEPPOL-EN16931-R020).';
         }
-        if (empty($kopf['email']) && empty($kopf['leitwegid']) && empty($kopf['gln'])) {
+        if (empty($kopf['email']) && empty($adresse['leitwegid']) && empty($kopf['gln'])) {
             $errors[] = 'E-Mailadresse, GLN oder Leitweg-ID des Rechnungsempfaengers fehlt.';
         }
         if (empty($kopf['name'])) {

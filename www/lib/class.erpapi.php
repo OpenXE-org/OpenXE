@@ -8594,16 +8594,20 @@ public function getZusatzfelderArtikel()
     }
     $freifelder = [];
     for($i = 1; $i <= 40; $i++) {
-      $freifeldname = $this->app->erp->Firmendaten($prefix.'freifeld' . $i);
+      $firmendatensatz = $prefix.'freifeld'.$i;
+      $freifeldname = $this->app->erp->Firmendaten($firmendatensatz);
       if($freifeldname != '') {
-        if($this->app->erp->Firmendaten($prefix.'freifeld'.$i.'typ') === 'select') {
+        if($this->app->erp->Firmendaten($firmendatensatz.'typ') === 'select') {
           $freifeldname = explode('|', $freifeldname);
           $freifeldname = trim(reset($freifeldname));
         }
+        $renamed = true;
       } else {
         $freifeldname ='Freifeld ' . $i;
+        $renamed = false;
       }
-      $freifelder['freifeld' . $i] = $freifeldname;
+      $freifeld = array('name' => $freifeldname, 'renamed' => $renamed);
+      $freifelder['freifeld' . $i] = $freifeld;
     }
     return $freifelder;
   }
