@@ -35332,7 +35332,7 @@ function Firmendaten($field,$projekt="")
           $betrag = $this->app->erp->calcBelegBrutto($art, $id);
         }
 
-        if($return_netto) return (float)$belegData['summen']['tax_exclusive_amount'];
+        if($return_netto) return $betrag;
         $extsoll = 0;
         if($art !== 'bestellung' && $art !== 'proformarechnung'){
           $extsoll = (float)$docArr['extsoll'];//$this->app->DB->Select("SELECT extsoll FROM $art WHERE id = '$id' LIMIT 1");
