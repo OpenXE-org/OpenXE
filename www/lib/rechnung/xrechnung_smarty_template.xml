@@ -190,7 +190,7 @@
             <cac:TaxCategory>
                 <cbc:ID>{$steuerposition.kategorie|default:'S'}</cbc:ID>
                 <cbc:Percent>{$steuerposition.prozent|string_format:"%.2f"}</cbc:Percent>
-{if !empty($steuerposition.steuertext) and $steuerposition.kategorie != 'S'}
+{if !empty($steuerposition.steuertext) and $steuerposition.kategorie != 'S' and $steuerposition.kategorie != 'Z'}
                 <cbc:TaxExemptionReason><![CDATA[{$steuerposition.steuertext}]]></cbc:TaxExemptionReason>
 {/if}
                 <cac:TaxScheme>
