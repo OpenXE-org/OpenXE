@@ -2379,7 +2379,7 @@ class Rechnung extends GenRechnung
                 $reArr = $this->app->DB->SelectRow(
                   sprintf(
                     "SELECT projekt,belegnr,status,usereditid,adresse,
-                    DATE_SUB(NOW(), INTERVAL 30 SECOND) < useredittimestamp AS `open`,
+                    DATE_SUB(NOW(), INTERVAL 30 SECOND) < useredittimestamp AS `open`
                     FROM rechnung WHERE id=%d LIMIT 1",
                     $v
                   )

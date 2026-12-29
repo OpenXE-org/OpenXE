@@ -15409,7 +15409,6 @@ function Gegenkonto($ust_befreit,$ustid='', $doctype = '', $doctypeId = 0)
     $betreff = $this->ParseUserVars('rechnung',$id,$betreff); // 19.01.2018 eingefuegt BW
     if($id > 0)
     {
-
       if (!$this->GetXMLRechnungstypenDoctypeFromDBValueIsXML($xmlrechnung)) {
           $this->app->erp->BriefpapierHintergrunddisable = false;
           if(class_exists('RechnungPDFCustom'))
@@ -29284,11 +29283,11 @@ function Firmendaten($field,$projekt="")
       }
 
       const xmlrechnungstypen = array(
-        array("dbvalue" => -1, "code" => 'none', "name" => 'auto', "doc" => null),
-        array("dbvalue" => 1, "code" => "xml", "name" => 'XML', "doc" => 'xml'),
-        array("dbvalue" => 2, "code" => "xml+pdf", "name" => 'XML+PDF - mit Infoblatt', "doc" => 'xml'),
-        array("dbvalue" => 0, "code" => "pdf", "name" => 'PDF', "doc" => 'pdf'),
-//      array("dbvalue" => 3, "code" => "pdfxml", "name" => 'PDFXML - PDF mit integriertem XML', "doc" => 'pdf'),
+        array("dbvalue" => -1, "code" => 'none', "name" => 'auto', "doc" => null, 'haspdf' => null),
+        array("dbvalue" => 1, "code" => "xml", "name" => 'XML', "doc" => 'xml', 'haspdf' => false),
+        array("dbvalue" => 2, "code" => "xml+pdf", "name" => 'XML+PDF - mit Infoblatt', "doc" => 'xml', 'haspdf' => true),
+        array("dbvalue" => 0, "code" => "pdf", "name" => 'PDF', "doc" => 'pdf', 'haspdf' => true),
+//      array("dbvalue" => 3, "code" => "pdfxml", "name" => 'PDFXML - PDF mit integriertem XML', "doc" => 'pdf', 'haspdf' => true),
       );
 
       function GetXMLRechnungstypen($withempty = false)
@@ -29322,6 +29321,9 @@ function Firmendaten($field,$projekt="")
         return($this->GetXMLRechnungstypenDoctypeFromDBValue($dbvalue) == 'xml');
       }
 
+      function GetXMLRechnungstypFromDBValueHasPDF($dbvalue) {
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return (string) $v['dbvalue'] === $dbvalue;}),'haspdf')[0]);
+      }
 
       function BelegFreigabe($beleg,$id)
       {
