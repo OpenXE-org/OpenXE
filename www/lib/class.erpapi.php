@@ -29310,11 +29310,11 @@ function Firmendaten($field,$projekt="")
       }
 
       function GetXMLRechnungstypenCodeFromDBValue($dbvalue) {
-        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return (string) $v['dbvalue'] === $dbvalue;}),'code')[0]);
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return (string) $v['dbvalue'] === (string) $dbvalue;}),'code')[0]);
       }
 
       function GetXMLRechnungstypenDoctypeFromDBValue($dbvalue) {
-        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return (string) $v['dbvalue'] === $dbvalue;}),'doc')[0]);
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return (string) $v['dbvalue'] === (string) $dbvalue;}),'doc')[0]);
       }
 
       function GetXMLRechnungstypenDoctypeFromDBValueIsXML($dbvalue) {
@@ -29322,7 +29322,7 @@ function Firmendaten($field,$projekt="")
       }
 
       function GetXMLRechnungstypFromDBValueHasPDF($dbvalue) {
-        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return (string) $v['dbvalue'] === $dbvalue;}),'haspdf')[0]);
+        return(array_column(array_filter(SELF::xmlrechnungstypen, function($v) use ($dbvalue) { return (string) $v['dbvalue'] === (string) $dbvalue;}),'haspdf')[0]);
       }
 
       function BelegFreigabe($beleg,$id)
