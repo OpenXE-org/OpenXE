@@ -176,8 +176,8 @@ class DocumentDataService
             $freifelder = $this->app->erp->getFreifeldNameArr('adresse');
             $freifelder = (array_filter($freifelder, function($v) { return $v['renamed'];}));
             foreach ($freifelder as $key => $freifeld) {
-                if (!isset($adresse[$freifeld['name']])) {
-                    $adresse[$freifeld['name']] = $adresse[$key];
+                if (!isset($adresse[strtolower($freifeld['name'])])) {
+                    $adresse[strtolower($freifeld['name'])] = $adresse[$key];
                 }
             }
         }
