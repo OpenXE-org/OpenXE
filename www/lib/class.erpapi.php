@@ -15413,7 +15413,19 @@ function Gegenkonto($ust_befreit,$ustid='', $doctype = '', $doctypeId = 0)
     $betreff = $this->ParseUserVars('rechnung',$id,$betreff); // 19.01.2018 eingefuegt BW
     if($id > 0)
     {
-      if (!$this->GetXMLRechnungstypenDoctypeFromDBValueIsXML($xmlrechnung)) {
+      $arrtmpfile = Array();
+      $md5arr = Array();
+      if ($this->GetXMLRechnungstypenDoctypeFromDBValueIsXML($xmlrechnung)) {
+        $xmlrechnungresult = $this->app->erp->GetXMLRechnung($id);
+        if ($xmlrechnungresult['success']) {
+            $fileid = $this->RechnungArchivieren($id);
+            $arrtmpfile = $this->GetDateiSubjektObjektDateiname('rechnung','rechnung',$id,id: $fileid);
+            $md5arr[] = @md5_file($arrtmpfile[0]);
+        } else {
+            throw new exception('XML-Rechnung fehlgeschlagen (Rechnung ' . $xmlrechnungresult['belegnr'] . '): ' . implode('; ', $xmlrechnungresult['errors']));
+        }
+      }
+      if ($this->GetXMLRechnungstypFromDBValueHasPDF($xmlrechnung)) {
           $this->app->erp->BriefpapierHintergrunddisable = false;
           if(class_exists('RechnungPDFCustom'))
           {
@@ -15428,11 +15440,7 @@ function Gegenkonto($ust_befreit,$ustid='', $doctype = '', $doctypeId = 0)
             $Brief->ArchiviereDocument(true, true);
           }
           $md5arr[] = @md5_file($arrtmpfile[(!empty($arrtmpfile)?count($arrtmpfile):0)-1]);
-      } else {
-        $arrtmpfile = Array();
-        $md5arr = Array();
       }
-
       // anhaenge automatisch mitversenden
       $resultdateien = $this->app->DB->SelectArr("SELECT datei FROM datei_stichwoerter WHERE objekt LIKE 'Rechnung' AND parameter='$id'");
       $cResultdateien = !empty($resultdateien)?count($resultdateien):0;
