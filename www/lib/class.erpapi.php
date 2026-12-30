@@ -36622,7 +36622,7 @@ function Firmendaten($field,$projekt="")
       }
 
 
-      function CreateDateiWithStichwort($name, $titel,$beschreibung,$nummer,$datei, $ersteller ,$subjekt,$objekt,$parameter, $path = "",$without_log=false,$geschuetzt=null, int $sort = -1)
+      function CreateDateiWithStichwort($name, $titel,$beschreibung,$nummer,$datei, $ersteller ,$subjekt,$objekt,$parameter, $path = "",$without_log=false,$geschuetzt=null, int $sort = -1, bool $ignorePDFCreationDate = false)
       {
         $dateien = $this->app->DB->SelectArr("SELECT dv.datei, dv.id FROM datei_stichwoerter ds 
           INNER JOIN datei d ON ds.datei = d.id AND ifnull(d.geloescht,0) = 0
@@ -36632,37 +36632,70 @@ function Firmendaten($field,$projekt="")
             ds.objekt = '".$this->app->DB->real_escape_string($objekt)."' AND
             ds.parameter = '".$this->app->DB->real_escape_string($parameter)."'");
 
+
+        $pattern = '#CreationDate \(D:[0-9]+\)#';
+        $dateicheck = $datei;
+
         if(is_file($datei))
         {
-            $md5 = md5_file($datei);
+            $dateicheck = file_get_contents($datei);
         }
         else if(is_uploaded_file($datei))
         {
             $_datei = $this->app->erp->GetTMP().$datei;
             if(move_uploaded_file($datei,$_datei)) {
                 $datei = $_datei;
+                $dateicheck = file_get_contents($datei);
             }
-            $md5 = md5_file($datei);
         }
-        else {
-           $md5 = md5($datei);
+        if ($ignorePDFCreationDate) {
+            $dateicheck = preg_replace($pattern, '', $dateicheck);
         }
+        $md5 = md5($dateicheck);
 
         foreach ($dateien as $key => $existing_datei) {
-            $md5_existing = md5($this->GetDatei($existing_datei['datei']));
+            $dateicheck = $this->GetDatei($existing_datei['datei']);
+            if ($ignorePDFCreationDate) {
+                $dateicheck = preg_replace($pattern, '', $dateicheck);
+            }
+            $md5_existing = md5($dateicheck);
             $dateien[$key]['md5'] = $md5_existing;
             if ($md5 == $md5_existing) {
                 $fileid = $existing_datei['datei'];
                 $this->ModifyDateiMetadata($fileid, $name, $titel, $beschreibung);
+                $this->logger->debug(
+                    "DMS file already exists",
+                    array(
+                        'fileid' => $fileid,
+                        'filename' => $this->GetDateiName($existing_datei['datei']),
+                        'new filename' => $name,
+                        'stichwort' => $subjekt,
+                        'objekt' => $objekt,
+                        'parameter' => $parameter,
+                        'Ignore PDF creation date' => $ignorePDFCreationDate,
+                    )
+                );
                 break;
             }
         }
 
         if (empty($fileid)) {
             foreach ($dateien as $existing_datei) {
+                $fileid = $existing_datei['datei'];
                 if ($this->GetDateiName($fileid) == $name) {
-                    $fileid = $existing_datei['datei'];
                     $this->AddDateiVersion($fileid, $ersteller, $name, $beschreibung, $datei);
+                    $this->logger->debug(
+                        "DMS file new version",
+                        array(
+                            'fileid' => $fileid,
+                            'filename' => $this->GetDateiName($existing_datei['datei']),
+                            'new filename' => $name,
+                            'stichwort' => $subjekt,
+                            'objekt' => $objekt,
+                            'parameter' => $parameter,
+                            'Ignore PDF creation date' => $ignorePDFCreationDate
+                        )
+                    );
                     break;
                 }
             }
@@ -36670,10 +36703,20 @@ function Firmendaten($field,$projekt="")
 
         if (empty($fileid)) {
             $fileid = $this->CreateDatei($name,$titel,$beschreibung,$nummer,$datei,$ersteller,$without_log,$path,$geschuetzt);
+            $this->logger->debug(
+                "DMS new file",
+                array(
+                    'fileid' => $fileid,
+                    'filename' => $name,
+                    'stichwort' => $subjekt,
+                    'objekt' => $objekt,
+                    'parameter' => $parameter,
+                    'Ignore PDF creation date' => $ignorePDFCreationDate
+                )
+            );
         }
 
         $this->AddDateiStichwort($fileid,$subjekt,$objekt,$parameter,$without_log, sort:$sort);
-
         return $fileid;
       }
 

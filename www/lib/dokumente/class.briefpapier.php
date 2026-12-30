@@ -1256,87 +1256,30 @@ class Briefpapier extends SuperFPDF {
     }
 
     $this->filename = $this->app->erp->Dateinamen($this->filename);
-    $dir = rtrim($this->app->Conf->WFuserdata, '/') . '/pdfarchiv/' . $this->app->Conf->WFdbname . '/' . $this->table;
-    if(!is_dir($dir) && !mkdir($dir, 0700,true) && !is_dir($dir)){
-      $this->app->Container->get('Logger')->error('Fehler beim erstellen von '.$dir);
-      return;
-    }
 
-    $dir = dirname(Briefpapier::getPDFfolder($dir, $this->id, $this->id . '_' . $this->filename, false, true));
-    $absoluteFilePath = $dir . '/' .$this->id . '_' . $this->filename;
-
-    $oldDocument = $this->getOldDocument((string)$parameter);
-    $isOldDocumentFileExists = !empty($oldDocument['dateiname']) && is_file($dir . '/' . $oldDocument['dateiname']);
-    $hasOldDocumentFileMd5Sum = $isOldDocumentFileExists
-      && !empty($oldDocument['checksum'])
-      && strpos($oldDocument['dateiname'], $oldDocument['checksum']) ===0;
-    if($hasOldDocumentFileMd5Sum) {
-      $oldFile = $dir . '/' . $oldDocument['dateiname'];
-      if($this->checkAndUpdateDocumentName($oldFile)) {
-        $oldDocument = $this->getOldDocument((string)$parameter);
-        $isOldDocumentFileExists = !empty($oldDocument['dateiname']) && is_file($dir . '/' . $oldDocument['dateiname']);
-      }
-    }
-    $oldFile = $isOldDocumentFileExists ? $dir . '/' . $oldDocument['dateiname'] : null;
-    if($oldFile !== null && !$force) {
-      return;
-    }
-    $documentNumber = str_ireplace('.pdf', '', substr($this->filename, strrpos($this->filename, '_') + 1));
-    // If the current document file does not exist
-    if(!file_exists($absoluteFilePath)){
-      // save this document to file
-      $this->Output($absoluteFilePath, 'F');
-      if(empty($oldDocument) || $oldDocument['dateiname'] !== basename($absoluteFilePath)) {
-        $this->createPdfArchiveEntry(
-          md5_file($absoluteFilePath), basename($absoluteFilePath), $documentNumber, (string)$parameter
-        );
-      }
-      $this->resetToArchiveFlag();
-      return;
-    }
     // create a new temp file
-    $tempFilePath =  $dir . '/' .$this->id . '_temp' . $this->filename;
+    $tempFilePath = $this->app->erp->GetTMP().md5(uniqid(mt_rand(), true));
     $this->Output($tempFilePath, 'F');
-    if($oldFile !== null && $this->areFilesEqualExceptCreationDate($oldFile, $tempFilePath)) {
-      unlink($tempFilePath);
-      $this->resetToArchiveFlag();
-      return;
-    }
-    $md5CurrentFile = md5_file($absoluteFilePath);
-    // and compare with existing file
-    if($this->areFilesEqualExceptCreationDate($absoluteFilePath, $tempFilePath)){
-    //if($md5CurrentFile === md5_file($tempFilePath)){
-      // If same, delete temp file and
-      unlink($tempFilePath);
-      $this->resetToArchiveFlag();
-      return;
-    }
-    // build the file name with md5_hash
-    $md5FileName = $dir . '/' . $md5CurrentFile . '_' . $this->id . '_' . $this->filename;
-    // check if the file exists
-    $this->checkAndUpdateDocumentName($md5FileName);
-    if(!file_exists($md5FileName)){
-      rename($absoluteFilePath, $md5FileName);
-      $this->updatePdfArchiveEntry($this->id, $md5CurrentFile, basename($md5FileName), basename($absoluteFilePath));
 
-      rename($tempFilePath, $absoluteFilePath);
-      $this->createPdfArchiveEntry(
-        md5_file($absoluteFilePath), basename($absoluteFilePath), $documentNumber, (string)$parameter
-      );
-      $this->resetToArchiveFlag();
-      return;
-    }
-    if($this->areFilesEqualExceptCreationDate($absoluteFilePath, $md5FileName)){
-      rename($tempFilePath, $absoluteFilePath);
-      $this->createPdfArchiveEntry(
-        md5_file($absoluteFilePath), basename($absoluteFilePath), $documentNumber, (string)$parameter
-      );
-      $this->resetToArchiveFlag();
-      return;
-    }
-
+    $fileid = $this->app->erp->CreateDateiWithStichwort(
+        name: $this->filename,
+        titel: $this->filename,
+        beschreibung: '',
+        nummer: '',
+        datei: $tempFilePath,
+        ersteller: $this->app->User->GetName(),
+        subjekt: $this->table,
+        objekt: $this->table,
+        parameter: $this->id,
+        geschuetzt: true,
+        ignorePDFCreationDate: true
+    );
     unlink($tempFilePath);
-    $this->resetToArchiveFlag();
+    if (!empty($fileid)) {
+        $this->resetToArchiveFlag();
+    } else {
+        throw new Exception("Datei im DMS archivieren fehlgeschlagen!", array('name' => $this-filename));
+    }
   }
 
   /**

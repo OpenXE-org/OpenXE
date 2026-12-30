@@ -261,7 +261,6 @@ class Angebot extends GenAngebot
 
   function AngebotSchreibschutz()
   {
-
     $id = $this->app->Secure->GetGET("id");
     $this->app->DB->Update("UPDATE angebot SET zuarchivieren='1' WHERE id='$id'");
     $this->app->DB->Update("UPDATE angebot SET schreibschutz='0' WHERE id='$id'");
