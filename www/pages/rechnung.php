@@ -230,7 +230,7 @@ class Rechnung extends GenRechnung
                     datei: $result['xml'],
                     path: ""
                 );
-                return($existing_id);
+                $fileid = $existing_id;
             } else {
                 $fileid = $this->app->erp->CreateDateiWithStichwort(
                     name: $result['filename'].'.xml',
@@ -244,8 +244,7 @@ class Rechnung extends GenRechnung
                     parameter: $id,
                     geschuetzt: true
                 );
-                return($fileid);
-            }
+               }
         } else {
             throw new Exception('XML-Rechnung fehlgeschlagen (Rechnung ' . $result['belegnr'] . '): ' . implode('; ', $result['errors']));
         }
@@ -253,6 +252,8 @@ class Rechnung extends GenRechnung
         $this->app->DB->Update("UPDATE rechnung SET schreibschutz='1', zuarchivieren = '0' WHERE id='$id'");
         if ($redirect) {
             $this->app->Location->execute('index.php?module=rechnung&action=edit&id='.$id);
+        } else {
+           return($fileid);
         }
     }
 
