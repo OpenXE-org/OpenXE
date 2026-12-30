@@ -1470,7 +1470,7 @@ class Gutschrift extends GenGutschrift
                 }
                 $Brief->GetGutschrift($v);
                 $tmpfile = $Brief->displayTMP();
-                $Brief->ArchiviereDocument();
+                $Brief->ArchiviereDocument(force: true);
 
 /*                $fileid = $this->app->erp->CreateDatei(
                   $Brief->filename,'gutschrift','','',$tmpfile,$this->app->User->GetName()

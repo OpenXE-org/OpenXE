@@ -3906,7 +3906,7 @@ class Auftrag extends GenAuftrag
       $Brief = new LieferscheinPDF($this->app,$projekt);
       $Brief->GetLieferschein($newid);
       $tmpfile = $Brief->displayTMP();
-      $Brief->ArchiviereDocument();
+      $Brief->ArchiviereDocument(force: true);
       $this->app->printer->Drucken($druckercode,$tmpfile);
 
 /*      $fileid_lieferschein = $this->app->erp->CreateDatei($Brief->filename,'lieferschein','','',$tmpfile,$this->app->User->GetName());
@@ -6874,7 +6874,7 @@ Die Gesamtsumme stimmt nicht mehr mit urspr&uuml;nglich festgelegten Betrag '.
                 }
                 $Brief->GetAuftrag($v);
                 $tmpfile = $Brief->displayTMP();
-                $Brief->ArchiviereDocument();
+                $Brief->ArchiviereDocument(force: true);
 
 /*                $fileid = $this->app->erp->CreateDatei($Brief->filename,'auftrag','','',$tmpfile,$this->app->User->GetName());
                 $this->app->erp->AddDateiStichwort($fileid,'auftrag','auftrag',$v);*/

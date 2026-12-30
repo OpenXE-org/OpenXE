@@ -1807,7 +1807,7 @@ GROUP BY
                   }
                   $Brief->GetBestellung($v);
                   $tmpfile = $Brief->displayTMP();
-                  $Brief->ArchiviereDocument();
+                  $Brief->ArchiviereDocument(force: true);
 
 /*                  $fileid = $this->app->erp->CreateDatei($Brief->filename,'bestellung','','',$tmpfile,$this->app->User->GetName());
                   $this->app->erp->AddDateiStichwort($fileid,'bestellung','bestellung',$v);*/
