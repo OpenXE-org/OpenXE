@@ -604,71 +604,16 @@ class Angebot extends GenAngebot
   {
     if($id=='') {
       $id = $this->app->Secure->GetGET('id');
-      $freigabe= $this->app->Secure->GetGET('freigabe');
-      $weiter= $this->app->Secure->GetPOST('weiter');
-      $this->app->Tpl->Set('TABTEXT','Freigabe');
-    }
-    else {
+    } else {
       $intern = true;
-      $freigabe=$intern;
     }
-
-    $this->app->erp->CheckVertrieb($id,"angebot");
-    $this->app->erp->CheckBearbeiter($id,"angebot");
-
-    $allowedFrm = true;
-    $showDefault = true;
-    $doctype = 'angebot';
-    if(empty($intern)){
-      $this->app->erp->RunHook('beleg_freigabe', 4, $doctype, $id, $allowedFrm, $showDefault);
+    $this->app->erp->CheckVertrieb($id, 'angebot');
+    $this->app->erp->CheckBearbeiter($id, 'angebot');
+    $this->app->erp->BelegFreigabe("angebot",$id);
+    if($intern) {
+        return 1;
     }
-
-    if($weiter!='') {
-      $this->app->Location->execute('index.php?module=angebot&action=abschicken&id='.$id);
-    }
-
-    $check = $this->app->DB->Select("SELECT b.belegnr FROM angebot b LEFT JOIN adresse a ON a.id=b.adresse WHERE b.id='$id' LIMIT 1");
-
-    if($allowedFrm && ($freigabe==$id)) {
-      $projekt = $this->app->DB->Select("SELECT projekt FROM angebot WHERE id='$id' LIMIT 1");
-      $belegnr = $this->app->DB->Select("SELECT belegnr FROM angebot WHERE id='$id' LIMIT 1");
-      if($belegnr=="" || $belegnr=="0")
-      {
-        $this->app->erp->BelegFreigabe("angebot",$id);
-        if($intern) {
-          return 1;
-        }
-        $msg = $this->app->erp->base64_url_encode("<div class=\"info\">Das Angebot wurde freigegeben und kann jetzt versendet werden!</div>  ");
-        $this->app->Location->execute("index.php?module=angebot&action=edit&id=$id&msg=$msg");
-      }
-      if($intern) {
-        return 0;
-      }
-      $msg = $this->app->erp->base64_url_encode("<div class=\"error\">Das Angebot wurde bereits freigegeben!</div>  ");
-      $this->app->Location->execute("index.php?module=angebot&action=edit&id=$id&msg=$msg");
-    }
-
-    if($showDefault){
-      $name = $this->app->DB->Select("SELECT a.name FROM angebot b LEFT JOIN adresse a ON a.id=b.adresse WHERE b.id='$id' LIMIT 1");
-      $summe = $this->app->DB->Select("SELECT gesamtsumme FROM angebot WHERE id='$id' LIMIT 1");
-      $waehrung = $this->app->DB->Select("SELECT waehrung FROM angebot_position
-        WHERE angebot='$id' LIMIT 1");
-
-      $summe = $this->app->erp->EUR($summe);
-
-      $extra = $this->app->erp->CheckboxEntwurfsmodus('angebot', $id);
-
-      if($this->app->erp->Firmendaten("oneclickrelease")=="1" && $extra=="")
-      {
-        $this->app->Location->execute("index.php?module=angebot&action=freigabe&id=$id&freigabe=$id");
-      } else {
-        $this->app->Tpl->Set('TAB1', "<div class=\"info\">Soll das Angebot
-        jetzt freigegeben werden? <input type=\"button\" value=\"Jetzt freigeben\" class=\"btnImportantLarge\" onclick=\"window.location.href='index.php?module=angebot&action=freigabe&id=$id&freigabe=$id'\">&nbsp;$extra
-        </div>");
-      }
-    }
-    $this->AngebotMenu();
-    $this->app->Tpl->Parse('PAGE','tabview.tpl');
+    header('Location: index.php?module=angebot&action=edit&id='.$id);
   }
 
 

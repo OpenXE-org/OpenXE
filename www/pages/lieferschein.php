@@ -1246,66 +1246,21 @@ class Lieferschein extends GenLieferschein
     $this->app->Tpl->Parse($parsetarget,"lieferschein_minidetail.tpl");
   }
 
-
-
   function LieferscheinFreigabe($id="")
   {
-    if($id<=0)
-    {
-      $id = $this->app->Secure->GetGET("id");
-      $freigabe= $this->app->Secure->GetGET("freigabe");
+    if($id=='') {
+      $id = $this->app->Secure->GetGET('id');
     } else {
       $intern = true;
-      $freigabe=$intern;
     }
-
-    $this->app->Tpl->Set('TABTEXT',"Freigabe");
-
-    $this->app->erp->CheckVertrieb($id,"lieferschein");
-    $this->app->erp->CheckBearbeiter($id,"lieferschein");
-
-    if($freigabe==$id)
-    {
-      //$projekt = $this->app->DB->Select("SELECT projekt FROM lieferschein WHERE id='$id' LIMIT 1");
-      $belegnr = $this->app->DB->Select("SELECT belegnr FROM lieferschein WHERE id='$id' LIMIT 1");
-      if($belegnr=="")
-      {
-        $this->app->erp->BelegFreigabe("lieferschein",$id);
-        if($intern) return 1;
-        $msg = $this->app->erp->base64_url_encode("<div class=\"info\">Der Lieferschein wurde freigegeben und kann jetzt versendet werden!</div>");
-        header("Location: index.php?module=lieferschein&action=edit&id=$id&msg=$msg");
-        exit;
-      }
-      if($intern) return 0;
-      $msg = $this->app->erp->base64_url_encode("<div class=\"error\">Der Lieferschein wurde bereits freigegeben!</div>");
-      header("Location: index.php?module=lieferschein&action=edit&id=$id&msg=$msg");
-      exit;
-
+    $this->app->erp->CheckVertrieb($id, 'lieferschein');
+    $this->app->erp->CheckBearbeiter($id, 'lieferschein');
+    $this->app->erp->BelegFreigabe("lieferschein",$id);
+    if($intern) {
+      return 1;
     }
-
-    $name = $this->app->DB->Select("SELECT a.name FROM lieferschein b LEFT JOIN adresse a ON a.id=b.adresse WHERE b.id='$id' LIMIT 1");
-
-/*
-    $summe = $this->app->DB->Select("SELECT FORMAT(SUM(menge*preis),2) FROM lieferschein_position
-        WHERE lieferschein='$id'");
-    $waehrung = $this->app->DB->Select("SELECT waehrung FROM lieferschein_position
-        WHERE lieferschein='$id' LIMIT 1");
-*/
-
-    $extra = $this->app->erp->CheckboxEntwurfsmodus("lieferschein",$id);
-
-    if($this->app->erp->Firmendaten("oneclickrelease")=="1" && $extra=="")
-    {
-      $this->app->Location->execute("index.php?module=lieferschein&action=freigabe&id=$id&freigabe=$id");
-    } else {
-      $this->app->Tpl->Set('TAB1',"<div class=\"info\">Soll der Lieferschein an <b>$name</b> jetzt freigegeben werden? <input type=\"button\" class=\"btnImportantLarge\" value=\"Jetzt freigeben\" onclick=\"window.location.href='index.php?module=lieferschein&action=freigabe&id=$id&freigabe=$id'\">&nbsp;$extra
-        </div>");
-    }
-
-    $this->LieferscheinMenu();
-    $this->app->Tpl->Parse('PAGE',"tabview.tpl");
+    header('Location: index.php?module=lieferschein&action=edit&id='.$id);
   }
-
 
   function LieferscheinAbschicken()
   {

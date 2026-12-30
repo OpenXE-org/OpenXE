@@ -904,69 +904,17 @@ GROUP BY
 
   function BestellungFreigabe($id='')
   {
-    if($id<=0)
-    {
-      $intern = false;
-      $id = (int)$this->app->Secure->GetGET('id');
-      $freigabe= $this->app->Secure->GetGET('freigabe');
-      $weiter= $this->app->Secure->GetPOST('weiter');
-      $this->app->Tpl->Set('TABTEXT','Freigabe');
+    if($id=='') {
+      $id = $this->app->Secure->GetGET('id');
     } else {
       $intern = true;
-      $freigabe=$intern;
     }
-    $allowedFrm = true;
-    $showDefault = true;
-    $doctype = 'bestellung';
-    if(empty($intern)){
-      $this->app->erp->RunHook('beleg_freigabe', 4, $doctype, $id, $allowedFrm, $showDefault);
+    $this->app->erp->CheckBearbeiter($id, 'bestellung');
+    $this->app->erp->BelegFreigabe("bestellung",$id);
+    if($intern) {
+        return 1;
     }
-    if($weiter!='')
-    {
-      $this->app->Location->execute('index.php?module=bestellung&action=abschicken&id='.$id);
-    }
-    if($allowedFrm && $freigabe==$id)
-    {
-      //$projekt = $this->app->DB->Select("SELECT projekt FROM bestellung WHERE id='$id' LIMIT 1");
-      $belegnr = $this->app->DB->Select("SELECT belegnr FROM bestellung WHERE id='$id' LIMIT 1");
-      if($belegnr=='')
-      {
-        $this->app->erp->BelegFreigabe('bestellung',$id);
-        if($intern) {
-          return 1;
-        }
-        $msg = $this->app->erp->base64_url_encode("<div class=\"error2\">Die Bestellung wurde freigegeben und kann jetzt versendet werden!</div>");
-        $this->app->Location->execute("index.php?module=bestellung&action=edit&id=$id&msg=$msg");
-      }
-      if($intern) {
-        return 0;
-      }
-      $msg = $this->app->erp->base64_url_encode("<div class=\"error\">Die Bestellung wurde bereits freigegeben!</div>");
-      $this->app->Location->execute("index.php?module=bestellung&action=edit&id=$id&msg=$msg");
-    }
-    if($showDefault){
-      $name = $this->app->DB->Select("SELECT a.name FROM bestellung b LEFT JOIN adresse a ON a.id=b.adresse WHERE b.id='$id' LIMIT 1");
-      $summe = $this->app->DB->Select("SELECT SUM(menge*preis) FROM bestellung_position
-        WHERE bestellung='$id'");
-      $waehrung = $this->app->DB->Select("SELECT waehrung FROM bestellung_position
-        WHERE bestellung='$id' LIMIT 1");
-
-      $summe = $this->app->erp->EUR($summe);
-
-      $extra = $this->app->erp->CheckboxEntwurfsmodus("bestellung", $id);
-
-
-      if($this->app->erp->Firmendaten("oneclickrelease")=="1" && $extra=="")
-      {
-        $this->app->Location->execute("index.php?module=bestellung&action=freigabe&id=$id&freigabe=$id");
-      } else {
-        $this->app->Tpl->Set('TAB1', "<div class=\"info\">Soll die Bestellung an <b>$name</b> im Wert von <b>$summe $waehrung</b> 
-        jetzt freigegeben werden? <input type=\"button\" class=\"btnImportantLarge\" value=\"Jetzt freigeben\" onclick=\"window.location.href='index.php?module=bestellung&action=freigabe&id=$id&freigabe=$id'\">&nbsp;$extra
-        </div>");
-      }
-    }
-    $this->BestellungMenu();
-    $this->app->Tpl->Parse('PAGE','tabview.tpl');
+    header('Location: index.php?module=bestellung&action=edit&id='.$id);
   }
 
 

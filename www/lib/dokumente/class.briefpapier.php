@@ -1440,6 +1440,8 @@ class Briefpapier extends SuperFPDF {
     }
     if($check){
       return true;
+    } else {
+      return false;
     }
     $mirrors = $this->app->DB->SelectArr(
       "SELECT * 

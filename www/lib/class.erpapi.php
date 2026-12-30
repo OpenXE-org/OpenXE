@@ -29266,6 +29266,7 @@ function Firmendaten($field,$projekt="")
             )
           );
         }
+        $this->app->DB->Update("UPDATE $beleg SET zuarchivieren = 1 WHERE id='$id' LIMIT 1");
       }
 
       function SetXMLRechnung($id)
@@ -29384,9 +29385,10 @@ function Firmendaten($field,$projekt="")
             )
           );
         }
-        if ($beleg === 'rechnung') {        
+        if ($beleg === 'rechnung') {
           $this->SetXMLRechnung($id);
         }
+        $this->app->DB->Update("UPDATE $beleg SET zuarchivieren = 1 WHERE id='$id' LIMIT 1");
       }
 
       function CreateWiedervorlage($adresse,$bezeichnung,$beschreibung,$intagen=30,$adresse_mitarbeiter=0,$bearbeiter=0,$typ="",$typid=0)

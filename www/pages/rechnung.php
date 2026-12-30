@@ -1137,59 +1137,21 @@ class Rechnung extends GenRechnung
 
   function RechnungFreigabe($id='')
   {
-    if($id=='')
-    {
+    if($id=='') {
       $id = $this->app->Secure->GetGET('id');
-      $freigabe= $this->app->Secure->GetGET('freigabe');
-      $this->app->Tpl->Set('TABTEXT','Freigabe');
-      $this->app->erp->RechnungNeuberechnen($id);
     } else {
       $intern = true;
-      $freigabe=$intern;
     }
-
-    $allowedFrm = true;
-    $showDefault = true;
-    $this->app->erp->CheckVertrieb($id,'rechnung');
-    $this->app->erp->CheckBearbeiter($id,'rechnung');
-    $doctype = 'rechnung';
-    if(empty($intern)){
-      $this->app->erp->RunHook('beleg_freigabe', 4, $doctype, $id, $allowedFrm, $showDefault);
+    
+    $this->app->erp->RechnungNeuberechnen($id);
+    
+    $this->app->erp->CheckVertrieb($id, 'rechnung');
+    $this->app->erp->CheckBearbeiter($id, 'rechnung');
+    $this->app->erp->BelegFreigabe("rechnung",$id);
+    if($intern) {
+        return 1;
     }
-    if($allowedFrm && $freigabe==$id)
-    {
-      $belegnr = $this->app->DB->Select("SELECT belegnr FROM rechnung WHERE id='$id' LIMIT 1");
-
-      if($belegnr=='')
-      {	
-        $this->app->erp->BelegFreigabe('rechnung',$id);
-        $this->rechnung_zahlstatus_berechnen($id);
-        if($intern) {
-          return 1;
-        }
-        $msg = $this->app->erp->base64_url_encode("<div class=\"info\">Die Rechnung wurde freigegeben und kann jetzt versendet werden!</div>");
-        $this->app->Location->execute("index.php?module=rechnung&action=edit&id=$id&msg=$msg");
-      }
-      if($intern) {
-        return 0;
-      }
-      $msg = $this->app->erp->base64_url_encode("<div class=\"error\">Die Rechnung wurde bereits freigegeben!</div>");
-      $this->app->Location->execute("index.php?module=rechnung&action=edit&id=$id&msg=$msg");
-    }
-
-    if($showDefault){
-      $name = $this->app->DB->Select("SELECT a.name FROM rechnung b LEFT JOIN adresse a ON a.id=b.adresse WHERE b.id='$id' LIMIT 1");
-      $summe = $this->app->DB->Select("SELECT soll FROM rechnung WHERE id='$id' LIMIT 1");
-      $waehrung = $this->app->DB->Select("SELECT waehrung FROM rechnung_position
-        WHERE rechnung='$id' LIMIT 1");
-
-      $this->app->Tpl->Set('TAB1', "<div class=\"info\">Soll die Rechnung an <b>$name</b> im Wert von <b>$summe $waehrung</b>
-        jetzt freigegeben werden? <input type=\"button\" class=\"btnImportantLarge\" value=\"Jetzt freigeben\" onclick=\"window.location.href='index.php?module=rechnung&action=freigabe&id=$id&freigabe=$id'\">
-        </div>");
-    }
-
-    $this->RechnungMenu();
-    $this->app->Tpl->Parse('PAGE','tabview.tpl');
+    header('Location: index.php?module=rechnung&action=edit&id='.$id);
   }
 
   function RechnungAbschicken()

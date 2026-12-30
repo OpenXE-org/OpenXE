@@ -710,7 +710,7 @@ class Gutschrift extends GenGutschrift
            $input_html = "<input type=\"button\" value=\"Freigabe ohne Rechnung\" onclick=\"window.location.href='index.php?module=gutschrift&action=freigabe&id=$id&freigabe=$id&gegen_rechnung=0'\">"
                             ."<input type=\"button\" value=\"Freigabe gegen Rechnung\" onclick=\"window.location.href='index.php?module=gutschrift&action=freigabe&id=$id&freigabe=$id&gegen_rechnung=1'\">";          
      } else {
-        $input_html = "<input type=\"button\" value=\"Freigabe Rechnung\" onclick=\"window.location.href='index.php?module=gutschrift&action=freigabe&id=$id&freigabe=$id'\">";
+        $input_html = "<input type=\"button\" value=\"Freigabe Gutschrift\" onclick=\"window.location.href='index.php?module=gutschrift&action=freigabe&id=$id&freigabe=$id'\">";
      }
       $this->app->Tpl->Set('TAB1', "<div class=\"info\">Soll die Gutschrift an <b>$name</b> im Wert von <b>$summe $waehrung</b> 
         jetzt freigegeben werden? ".
@@ -887,7 +887,7 @@ class Gutschrift extends GenGutschrift
 
     $this->app->erp->MenuEintrag('index.php?module=gutschrift&action=edit&id='.$id,'Details');
 
-    $anzahldateien = $this->app->erp->AnzahlDateien('Gutschein',$id);
+    $anzahldateien = $this->app->erp->AnzahlDateien('Gutschrift',$id);
     if($anzahldateien > 0) {
       $anzahldateien = ' ('.$anzahldateien.')';
     } else {

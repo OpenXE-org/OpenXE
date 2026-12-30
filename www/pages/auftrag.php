@@ -4005,122 +4005,18 @@ class Auftrag extends GenAuftrag
 
   function AuftragFreigabe($id='')
   {
-
     if($id=='') {
       $id = $this->app->Secure->GetGET('id');
-      $freigabe= $this->app->Secure->GetGET('freigabe');
-      //$this->app->Tpl->Set('TABTEXT',"Freigabe");
-      //$module = $this->app->Secure->GetGET("module");
     } else {
       $intern = true;
-      $freigabe=$intern;
     }
-    $allowedFrm = true;
-    $showDefault = true;
-    if($id > 0){
-      $this->app->erp->CheckVertrieb($id, 'auftrag');
-      $this->app->erp->CheckBearbeiter($id, 'auftrag');
-      $auftragarr = $this->app->DB->SelectRow("SELECT projekt,belegnr,status,email,gesamtsumme FROM auftrag WHERE id='$id' LIMIT 1");
-      $doctype = 'auftrag';
-      if(empty($intern)){
-        $this->app->erp->RunHook('beleg_freigabe', 4, $doctype, $id, $allowedFrm, $showDefault);
-      }
-
-    }
-    if(!empty($auftragarr)) {
-      $projekt = $auftragarr['projekt'];//$this->app->DB->Select("SELECT projekt FROM auftrag WHERE id='$id' LIMIT 1");
-      $checkbelegnr = $auftragarr['belegnr'];//$this->app->DB->Select("SELECT belegnr FROM auftrag WHERE id='$id' LIMIT 1");
-      $status = $auftragarr['status'];//$this->app->DB->Select("SELECT status FROM auftrag WHERE id = '$id' LIMIT 1");
-      $email = $auftragarr['email'];
-      $summe = $auftragarr['gesamtsumme'];
-    }
-    else{
-      $status = '';
-      $projekt = 0;
-      $checkbelegnr = '';
-      $email = '';
-      if($intern)
-      {
-        return 0;
-      }
-      $id = 0;
-    }
-
-    if($allowedFrm && $freigabe==$id && !empty($id))
-    {
-      if($checkbelegnr==''){
-        $belegnr = $this->app->erp->GetNextNummer('auftrag', $projekt, $id);
-      }
-      else {
-        $belegnr = $checkbelegnr;
-      }
-
-      if($this->app->User->GetParameter('auftrag_create_entwurfsdatumuebernehmen')=='1'){
-        $this->app->DB->Update("UPDATE auftrag SET belegnr='$belegnr', status='freigegeben'  WHERE id='$id' LIMIT 1");
-      }
-      else{
-        $this->app->DB->Update("UPDATE auftrag SET datum=NOW(), belegnr='$belegnr', status='freigegeben'  WHERE id='$id' LIMIT 1");
-      }
-
-      $this->app->erp->AuftragProtokoll($id,'Auftrag freigegeben');
-      if($status !== 'freigegeben')
-      {
-        $_beleg = 'auftrag';
-        $_id = $id;
-        $this->app->erp->RunHook('BelegFreigabe', 2, $_beleg, $_id);
-      }
-      // auftrag abschliessen und event senden
-      if($intern) {
+    $this->app->erp->CheckVertrieb($id, 'auftrag');
+    $this->app->erp->CheckBearbeiter($id, 'auftrag');
+    $this->app->erp->BelegFreigabe("auftrag",$id);
+    if($intern) {
         return 1;
-      }
-      $cmd = $this->app->Secure->GetGET('cmd');
-      if($cmd==='mail')
-      {
-	      $this->app->erp->BelegVersand('auftrag',$id,'email');
-        $msg = $this->app->erp->base64_url_encode('<div class="info">Der Auftrag wurde freigegeben und die AB an den Kunden per Mail gesendet!</div>  ');
-      }
-      else{
-        $msg = $this->app->erp->base64_url_encode('<div class="info">Der Auftrag wurde freigegeben und kann jetzt versendet werden!</div>  ');
-      }
-      $this->app->Location->execute("index.php?module=auftrag&action=edit&id=$id&msg=$msg");
     }
-    if($id && $showDefault) {
-      $name = $this->app->DB->Select("SELECT a.name FROM auftrag b INNER JOIN adresse a ON a.id=b.adresse WHERE b.id='$id' LIMIT 1");
-      //$email = $this->app->DB->Select("SELECT email FROM auftrag WHERE id='$id' LIMIT 1");
-      //$summe = $this->app->DB->Select("SELECT FORMAT(SUM(menge*preis),2) FROM auftrag_position
-      //WHERE auftrag='$id'");
-      //$summe = $this->app->DB->Select("SELECT gesamtsumme FROM auftrag WHERE id='$id' LIMIT 1");
-
-      $waehrung = $this->app->DB->Select("SELECT waehrung FROM auftrag_position
-          WHERE auftrag='$id' LIMIT 1");
-
-      // check ob entwurdsdataum alt ist
-      $extra = $this->app->erp->CheckboxEntwurfsmodus('auftrag',$id);
-
-      if($email!='')
-      {
-        $this->app->Tpl->Set('TAB1',"<div class=\"info\">Soll der Auftrag an <b>$name</b> im Wert von <b>$summe $waehrung</b>
-            jetzt freigegeben werden?<table cellspacing=5><tr><td width=100></td><td>
-            <input type=\"button\" class=\"btnImportantLarge\" value=\"Jetzt freigeben +  Mail ($email)\" onclick=\"window.location.href='index.php?module=auftrag&action=freigabe&id=$id&freigabe=$id&cmd=mail'\">
-            &nbsp;oder&nbsp;ohne automatische Mail:&nbsp;
-            <input type=\"button\" class=\"btnImportantLarge\" value=\"Jetzt freigeben\" onclick=\"window.location.href='index.php?module=auftrag&action=freigabe&id=$id&freigabe=$id'\">&nbsp;$extra</td></tr></table>
-            </div>");
-      } else {
-
-        if($this->app->erp->Firmendaten("oneclickrelease")=="1" && $extra=="")
-        {
-          $this->app->Location->execute("index.php?module=auftrag&action=freigabe&id=$id&freigabe=$id");
-        } else {
-          $this->app->Tpl->Set('TAB1',"<div class=\"info\">Soll der Auftrag an <b>$name</b> im Wert von <b>$summe $waehrung</b>
-            jetzt freigegeben werden?
-            <input type=\"button\" class=\"btnImportantLarge\" value=\"Jetzt freigeben\" onclick=\"window.location.href='index.php?module=auftrag&action=freigabe&id=$id&freigabe=$id'\">&nbsp;$extra
-            </div>");
-
-        }
-      }
-    }
-    $this->AuftragMenu();
-    $this->app->Tpl->Parse('PAGE','tabview.tpl');
+    header('Location: index.php?module=auftrag&action=edit&id='.$id);
   }
 
   public function AuftragAbschicken()
@@ -4128,8 +4024,6 @@ class Auftrag extends GenAuftrag
     $this->AuftragMenu();
     $this->app->erp->DokumentAbschicken();
   }
-
-
 
   public function AuftragAnfrage()
   {
