@@ -24617,6 +24617,8 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
       $this->app->Tpl->Set("SAMMELPDF","checked");
     }
 
+    $this->app->Tpl->Set("SAMMELPDF","disabled"); // Sammelpdf is broken right now, disabled until repair
+
     $this->app->YUI->CkEditor("text","internal",array("height"=>"450"));
     if(is_file('pages/content/dokument_absenden_vorlage.tpl'))
     {
