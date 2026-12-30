@@ -24065,7 +24065,7 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
       {
         if(!$intern)$this->app->Tpl->Set($parsetarget,"<div class=\"info\">Dokument wurde erfolgreich versendet</div>");
 
-        if ($art == 'mail') {
+        if ($art == 'email') {
             $mailinfo = $partnerinfo['email']?(" per mail an ".$partnerinfo['email']):"";
         } else {
             $mailinfo = " ".$art;
