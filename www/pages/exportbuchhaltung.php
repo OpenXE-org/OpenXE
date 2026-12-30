@@ -401,7 +401,10 @@ class Exportbuchhaltung
                                 case 'load':
                                     $file_ids = $this->app->erp->GetDateiSubjektObjekt('%',$belege_zu_typ['typ'],$beleg['id']);
                                     $suffix = "";
-                                    $count = 0;
+                                    $count = 0;                                                                       
+                                    if (!empty($file_ids)) {
+                                        rsort($file_ids);
+                                    }
                                     foreach ($file_ids as $file_id) {
                                         $ending = strtolower($this->app->erp->GetDateiEndung($file_id));
                                         if (in_array($ending, $allowed_file_types)) {
@@ -428,7 +431,6 @@ class Exportbuchhaltung
                             }
                         } // Belege
                     } // Belege_zu_typ
-
                     $dom = new \DOMDocument('1.0');
                     $dom->loadXML($this->document_xml->asXML());
                     $dom->encoding = 'UTF-8';
