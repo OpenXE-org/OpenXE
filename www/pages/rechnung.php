@@ -230,8 +230,9 @@ class Rechnung extends GenRechnung
                     datei: $result['xml'],
                     path: ""
                 );
+                return($existing_id);
             } else {
-                $this->app->erp->CreateDateiWithStichwort(
+                $fileid = $this->app->erp->CreateDateiWithStichwort(
                     name: $result['filename'].'.xml',
                     titel: $result['title'],
                     beschreibung: '',
@@ -243,6 +244,7 @@ class Rechnung extends GenRechnung
                     parameter: $id,
                     geschuetzt: true
                 );
+                return($fileid);
             }
         } else {
             throw new Exception('XML-Rechnung fehlgeschlagen (Rechnung ' . $result['belegnr'] . '): ' . implode('; ', $result['errors']));

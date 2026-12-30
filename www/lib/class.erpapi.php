@@ -23622,11 +23622,13 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
         if ($this->GetXMLRechnungstypenDoctypeFromDBValueIsXML($xmlrechnung)) {
             $xmlrechnungresult = $this->app->erp->GetXMLRechnung($id);
             if ($xmlrechnungresult['success']) {
-                $tmpfile = $xmlrechnungresult['xml'];
+                $fileid = $this->RechnungArchivieren($id);
+                $tmpfile = $this->GetDateiSubjektObjektDateiname('rechnung','rechnung',$id,id: $fileid);
             } else {
                 throw new exception('XML-Rechnung fehlgeschlagen (Rechnung ' . $xmlrechnungresult['belegnr'] . '): ' . implode('; ', $xmlrechnungresult['errors']));
             }
-        } else {
+        }
+        if ($this->GetXMLRechnungstypFromDBValueHasPDF($xmlrechnung)) {
             $this->app->erp->BriefpapierHintergrunddisable = !$this->app->erp->BriefpapierHintergrunddisable;
             if(class_exists('RechnungPDFCustom'))
             {
@@ -23644,10 +23646,9 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
               }
             }
 
-            //$Brief->ArchiviereDocument();
-            $tmpfile = $Brief->displayTMP();
+            $tmpfile_pdf = $Brief->displayTMP();
             $Brief->ArchiviereDocument(true);
-            unlink($tmpfile);
+            unlink($tmpfile_pdf);
             $this->app->erp->BriefpapierHintergrunddisable = !$this->app->erp->BriefpapierHintergrunddisable;
             if(class_exists('RechnungPDFCustom'))
             {
@@ -23656,11 +23657,10 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
               $Brief = new RechnungPDF($this->app,$projektbriefpapier);
             }
             $Brief->GetRechnung($id);
-            $tmpfile = $Brief->displayTMP();
+            $tmpfile_pdf = $Brief->displayTMP();
             $Brief->ArchiviereDocument(true);
             if(isset($sammelpdf))
             {
-              unlink($tmpfile);
               if(class_exists('RechnungPDFCustom'))
               {
                 $Brief = new RechnungPDFCustom($this->app,$projektbriefpapier);
@@ -23672,7 +23672,9 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
               {
                 $Brief->AddPDF($dat);
               }
-              $tmpfile = $Brief->displayTMP();
+              $tmpfile[] = $Brief->displayTMP(); // Array on purpose
+            } else {
+               $tmpfile[] = $tmpfile_pdf;
             }
         }
         //$Brief->ArchiviereDocument();
@@ -24272,7 +24274,14 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
       $this->DokumentSendShow($parsetarget,$typ,$id,$adresse,$tmpfile,$popup,$projekt);
     }
     // temp datei wieder loeschen
-    if(@is_file($tmpfile))unlink($tmpfile);
+
+    if (!is_array($tmpfile)) {
+        $tmpfile = array($tmpfile);
+    }
+
+    foreach ($tmpfile as $tmpfile_entry) {
+        if(@is_file($tmpfile_entry))unlink($tmpfile_entry);
+    }
     if(@is_file($tmpbrief))unlink($tmpbrief);
   }
 
@@ -37170,17 +37179,14 @@ function Firmendaten($field,$projekt="")
     * Retrieve files from stichwoerter and provide them in tmp for access
     */
 
-      function GetDateiSubjektObjektDateiname($subjekt,$objekt,$parameter,$prefix="")
+      function GetDateiSubjektObjektDateiname($subjekt,$objekt,$parameter,$prefix="",$id = 0)
       {
-        $dateien = $this->app->DB->SelectArr("SELECT datei FROM datei_stichwoerter WHERE subjekt LIKE '$subjekt' AND objekt LIKE '$objekt' AND parameter='$parameter' GROUP by datei");
+        $dateien = $this->app->DB->SelectArr("SELECT datei FROM datei_stichwoerter WHERE subjekt LIKE '$subjekt' AND objekt LIKE '$objekt' AND parameter='$parameter' AND (datei = '$id' OR $id = 0) GROUP by datei");
         if(empty($dateien)) {
           return null;
         }
         $tmp = [];
         foreach($dateien as $datei) {
-
-//          $tmpname = tempnam($this->GetTMP(), $prefix);
-
           $tmpname = $this->GetTMP().md5(uniqid(mt_rand(), true));
           mkdir ($tmpname);
           $newname = $tmpname."/".$this->GetDateiName($datei['datei']);
