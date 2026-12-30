@@ -36706,8 +36706,8 @@ function Firmendaten($field,$projekt="")
 
         if (empty($fileid)) {
             foreach ($dateien as $existing_datei) {
-                $fileid = $existing_datei['datei'];
-                if ($this->GetDateiName($fileid) == $name) {
+                if ($this->GetDateiName($existing_date['datei']) == $name) {
+                    $fileid = $existing_datei['datei'];
                     $this->AddDateiVersion($fileid, $ersteller, $name, $beschreibung, $datei);
                     $this->logger->debug(
                         "DMS file new version",
