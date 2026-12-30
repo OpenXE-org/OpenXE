@@ -3909,8 +3909,8 @@ class Auftrag extends GenAuftrag
       $Brief->ArchiviereDocument();
       $this->app->printer->Drucken($druckercode,$tmpfile);
 
-      $fileid_lieferschein = $this->app->erp->CreateDatei($Brief->filename,'lieferschein','','',$tmpfile,$this->app->User->GetName());
-      $this->app->erp->AddDateiStichwort($fileid_lieferschein,'lieferschein','lieferschein',$newid,$without_log=false);
+/*      $fileid_lieferschein = $this->app->erp->CreateDatei($Brief->filename,'lieferschein','','',$tmpfile,$this->app->User->GetName());
+      $this->app->erp->AddDateiStichwort($fileid_lieferschein,'lieferschein','lieferschein',$newid,$without_log=false);*/
       unlink($tmpfile);
       $this->app->erp->BriefpapierHintergrunddisable = !$this->app->erp->BriefpapierHintergrunddisable;
       $Brief = new LieferscheinPDF($this->app,$projekt);
@@ -3939,8 +3939,8 @@ class Auftrag extends GenAuftrag
       $Brief->ArchiviereDocument();
       $this->app->printer->Drucken($druckercode,$tmpfile);
 
-      $fileid_rechnung = $this->app->erp->CreateDatei($Brief->filename,'rechnung','','',$tmpfile,$this->app->User->GetName());
-      $this->app->erp->AddDateiStichwort($fileid_rechnung,'rechnung','rechnung',$newid,$without_log=false);
+/*      $fileid_rechnung = $this->app->erp->CreateDatei($Brief->filename,'rechnung','','',$tmpfile,$this->app->User->GetName());
+      $this->app->erp->AddDateiStichwort($fileid_rechnung,'rechnung','rechnung',$newid,$without_log=false);*/
       unlink($tmpfile);
       $this->app->erp->BriefpapierHintergrunddisable = !$this->app->erp->BriefpapierHintergrunddisable;
       $Brief = new RechnungPDF($this->app,$projekt);
@@ -5911,8 +5911,8 @@ Die Gesamtsumme stimmt nicht mehr mit urspr&uuml;nglich festgelegten Betrag '.
             $Brief->ArchiviereDocument(false, true);
             //$this->app->printer->Drucken($druckercode,$tmpfile);
 
-            $fileid_lieferschein = $this->app->erp->CreateDatei($Brief->filename,'lieferschein','','',$tmpfile,$this->app->User->GetName());
-            $this->app->erp->AddDateiStichwort($fileid_lieferschein,'lieferschein','lieferschein',$lieferschein,$without_log=false);
+/*            $fileid_lieferschein = $this->app->erp->CreateDatei($Brief->filename,'lieferschein','','',$tmpfile,$this->app->User->GetName());
+            $this->app->erp->AddDateiStichwort($fileid_lieferschein,'lieferschein','lieferschein',$lieferschein,$without_log=false);*/
 
             $sprache = $this->app->DB->Select("SELECT sprache FROM lieferschein WHERE id='$lieferschein' LIMIT 1");
             if($sprache=='')
@@ -6876,8 +6876,8 @@ Die Gesamtsumme stimmt nicht mehr mit urspr&uuml;nglich festgelegten Betrag '.
                 $tmpfile = $Brief->displayTMP();
                 $Brief->ArchiviereDocument();
 
-                $fileid = $this->app->erp->CreateDatei($Brief->filename,'auftrag','','',$tmpfile,$this->app->User->GetName());
-                $this->app->erp->AddDateiStichwort($fileid,'auftrag','auftrag',$v);
+/*                $fileid = $this->app->erp->CreateDatei($Brief->filename,'auftrag','','',$tmpfile,$this->app->User->GetName());
+                $this->app->erp->AddDateiStichwort($fileid,'auftrag','auftrag',$v);*/
                 $this->app->erp->DokumentSend($adresse,'auftrag', $v, 'email',$emailtext['betreff'],$emailtext['text'],array($tmpfile),"","",$projekt,$email, $name);
                 $ansprechpartner = $name." <".$email.">";
                 $this->app->DB->Insert("INSERT INTO dokumente_send

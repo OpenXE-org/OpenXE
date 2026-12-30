@@ -1809,8 +1809,8 @@ GROUP BY
                   $tmpfile = $Brief->displayTMP();
                   $Brief->ArchiviereDocument();
 
-                  $fileid = $this->app->erp->CreateDatei($Brief->filename,'bestellung','','',$tmpfile,$this->app->User->GetName());
-                  $this->app->erp->AddDateiStichwort($fileid,'bestellung','bestellung',$v);
+/*                  $fileid = $this->app->erp->CreateDatei($Brief->filename,'bestellung','','',$tmpfile,$this->app->User->GetName());
+                  $this->app->erp->AddDateiStichwort($fileid,'bestellung','bestellung',$v);*/
                   $this->app->erp->DokumentSend($adresse,'bestellung', $v, 'email',$emailtext['betreff'],$emailtext['text'],array($tmpfile),"","",$projekt,$email, $name);
                   $ansprechpartner = $name." <".$email.">";
                   $this->app->DB->Insert("INSERT INTO dokumente_send

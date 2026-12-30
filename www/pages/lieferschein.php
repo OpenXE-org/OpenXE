@@ -2023,15 +2023,7 @@ class Lieferschein extends GenLieferschein
 
     $this->app->Tpl->Set('AKTIV_TAB1',"selected");
     parent::LieferscheinEdit();
-    if($id > 0 && $this->app->DB->Select(
-        sprintf(
-          'SELECT id FROM lieferschein WHERE schreibschutz =1  AND zuarchivieren = 1 AND id = %d',
-          $id
-        )
-      )
-    ) {
-      $this->app->erp->PDFArchivieren('lieferschein', $id, true);
-    }
+   
     $this->app->erp->MessageHandlerStandardForm();
 
     if($this->app->Secure->GetPOST("weiter")!="")

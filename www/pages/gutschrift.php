@@ -1472,10 +1472,10 @@ class Gutschrift extends GenGutschrift
                 $tmpfile = $Brief->displayTMP();
                 $Brief->ArchiviereDocument();
 
-                $fileid = $this->app->erp->CreateDatei(
+/*                $fileid = $this->app->erp->CreateDatei(
                   $Brief->filename,'gutschrift','','',$tmpfile,$this->app->User->GetName()
                 );
-                $this->app->erp->AddDateiStichwort($fileid,'gutschrift','gutschrift',$v);
+                $this->app->erp->AddDateiStichwort($fileid,'gutschrift','gutschrift',$v);*/
                 $this->app->erp->DokumentSend(
                   $adresse,'gutschrift', $v, 'email',$emailtext['betreff'],$emailtext['text'],
                   [$tmpfile],'','',$projekt,$email, $name
