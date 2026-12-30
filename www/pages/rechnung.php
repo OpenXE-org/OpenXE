@@ -210,43 +210,23 @@ class Rechnung extends GenRechnung
         $result = $this->RechnungSmarty(id: $id, json: false, returnvalue: true);
 
         if ($result['success']) {
-
-            // Check for old files
-            $existing = false;
-            $existing_ids = $this->app->erp->GetDateiSubjektObjekt('rechnung','rechnung',$id);
-            foreach ($existing_ids as $existing_id) {
-                if($this->app->erp->GetDateiEndung($existing_id) == 'xml') {
-                    $existing = true;
-                    break;
-                }
-            }
-
-            if ($existing) {
-               $this->app->erp->AddDateiVersion(
-                    id: $existing_id,
-                    ersteller: $this->app->User->GetName(),
-                    dateiname: $result['filename'].'.xml',
-                    bemerkung: '',
-                    datei: $result['xml'],
-                    path: ""
-                );
-                $fileid = $existing_id;
-            } else {
-                $fileid = $this->app->erp->CreateDateiWithStichwort(
-                    name: $result['filename'].'.xml',
-                    titel: $result['title'],
-                    beschreibung: '',
-                    nummer: '',
-                    datei: $result['xml'],
-                    ersteller: $this->app->User->GetName(),
-                    subjekt: 'rechnung',
-                    objekt: 'rechnung',
-                    parameter: $id,
-                    geschuetzt: true
-                );
-               }
+            $fileid = $this->app->erp->CreateDateiWithStichwort(
+                name: $result['filename'].'.xml',
+                titel: $result['title'],
+                beschreibung: '',
+                nummer: '',
+                datei: $result['xml'],
+                ersteller: $this->app->User->GetName(),
+                subjekt: 'rechnung',
+                objekt: 'rechnung',
+                parameter: $id,
+                geschuetzt: true
+            );
         } else {
             throw new Exception('XML-Rechnung fehlgeschlagen (Rechnung ' . $result['belegnr'] . '): ' . implode('; ', $result['errors']));
+        }
+        if (empty($fileid)) {
+           throw new Exception('XML-Rechnung archivieren fehlgeschlagen (Rechnung ' . $result['belegnr'] . '): ' . implode('; ', $result['errors']));
         }
 
         $this->app->DB->Update("UPDATE rechnung SET schreibschutz='1', zuarchivieren = '0' WHERE id='$id'");
