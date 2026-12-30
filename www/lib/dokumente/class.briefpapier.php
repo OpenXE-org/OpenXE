@@ -1278,7 +1278,7 @@ class Briefpapier extends SuperFPDF {
     if (!empty($fileid)) {
         $this->resetToArchiveFlag();
     } else {
-        throw new Exception("Datei im DMS archivieren fehlgeschlagen!", array('name' => $this-filename));
+        throw new Exception("Datei im DMS archivieren fehlgeschlagen!", array('name' => $this->filename));
     }
   }
 
