@@ -36706,7 +36706,7 @@ function Firmendaten($field,$projekt="")
 
         if (empty($fileid)) {
             foreach ($dateien as $existing_datei) {
-                if ($this->GetDateiName($existing_date['datei']) == $name) {
+                if ($this->GetDateiName($existing_datei['datei']) == $name) {
                     $fileid = $existing_datei['datei'];
                     $this->AddDateiVersion($fileid, $ersteller, $name, $beschreibung, $datei);
                     $this->logger->debug(
