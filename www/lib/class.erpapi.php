@@ -15492,11 +15492,10 @@ function Gegenkonto($ust_befreit,$ustid='', $doctype = '', $doctypeId = 0)
       $betreff = $this->app->DB->real_escape_string($betreff);
       $text = $this->app->DB->real_escape_string($text);
       $to_name = $this->app->DB->real_escape_string($to_name);
-      // als versendet markieren
-      $this->closeInvoice($id);
-      //$this->app->DB->Update("UPDATE rechnung SET status='versendet', versendet='1',schreibschutz='1' WHERE id='$id' LIMIT 1");
       if($result)
       {
+        // als versendet markieren
+        $this->closeInvoice($id);
 
         if (is_array($to)) {
             $to_empfaenger = implode(', ',$to);
@@ -15509,9 +15508,6 @@ function Gegenkonto($ust_befreit,$ustid='', $doctype = '', $doctypeId = 0)
         $betreff = $this->app->DB->real_escape_string($betreff);
         $text = $this->app->DB->real_escape_string($text);
         $to_name = $this->app->DB->real_escape_string($to_name);
-        // als versendet markieren
-        $this->app->DB->Update("UPDATE rechnung SET versendet='1',schreibschutz='1' WHERE id='$id' LIMIT 1");
-        $this->app->DB->Update("UPDATE rechnung SET status='versendet' WHERE status!='storniert' AND id='$id' LIMIT 1");
 
         $this->app->DB->Insert("INSERT INTO dokumente_send
               (dokument,zeit,bearbeiter,adresse,parameter,art,betreff,text,projekt,ansprechpartner,versendet,dateiid) VALUES ('rechnung',NOW(),'".$this->app->User->GetName()."',
