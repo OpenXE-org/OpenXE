@@ -15441,34 +15441,12 @@ function Gegenkonto($ust_befreit,$ustid='', $doctype = '', $doctypeId = 0)
           }
           $md5arr[] = @md5_file($arrtmpfile[(!empty($arrtmpfile)?count($arrtmpfile):0)-1]);
       }
-      // anhaenge automatisch mitversenden
-      $resultdateien = $this->app->DB->SelectArr("SELECT datei FROM datei_stichwoerter WHERE objekt LIKE 'Rechnung' AND 'subjekt' != 'rechnung' AND parameter='$id'");
-      $cResultdateien = !empty($resultdateien)?count($resultdateien):0;
-      for($ri=0;$ri<$cResultdateien;$ri++)
-      {
-        $dateiname = str_replace(' ','_',$this->app->erp->GetDateiName($resultdateien[$ri]['datei']));
-        if($dateiname)
-        {
-          $dateiinhalt = $this->app->erp->GetDatei($resultdateien[$ri]['datei']);
-          if($handle = fopen (rtrim($this->app->erp->GetTMP(),'/')."/".$dateiname, "wb"))
-          {
-            fwrite($handle, $dateiinhalt);
-            fclose($handle);
-            if(!in_array(rtrim($this->app->erp->GetTMP(),'/')."/".$dateiname, $arrtmpfile))
-            {
-              $md5tmp = @md5_file(rtrim($this->app->erp->GetTMP(),'/')."/".$dateiname);
-              if(!in_array($md5tmp, $md5arr))
-              {
-                $md5arr[] = $md5tmp;
-                $arrtmpfile[] = rtrim($this->app->erp->GetTMP(),'/')."/".$dateiname;
-              }
-            }
-          }
-        }
+      // Alle Anhaenge automatisch mitversenden
+      $resultdateien = $this->GetDateiSubjektObjektDateiname('%', 'rechnung', $id, condition: "subjekt != 'rechnung'");
+      foreach ($resultdateien as $resultdatei) {
+        $md5arr[] = @md5_file($resultdatei);
+        $arrtmpfile[] = $resultdatei;
       }
-
-      //$this->DokumentSendShow(TAB1,"rechnung",$rechnung,$adresse);
-      // temp datei wieder loeschen
 
       if($to != '')
       {
@@ -37185,9 +37163,9 @@ function Firmendaten($field,$projekt="")
     * Retrieve files from stichwoerter and provide them in tmp for access
     */
 
-      function GetDateiSubjektObjektDateiname($subjekt,$objekt,$parameter,$prefix="",$id = 0)
+      function GetDateiSubjektObjektDateiname($subjekt,$objekt,$parameter,$prefix="",$id = 0, string $condition = "1")
       {
-        $dateien = $this->app->DB->SelectArr("SELECT datei FROM datei_stichwoerter WHERE subjekt LIKE '$subjekt' AND objekt LIKE '$objekt' AND parameter='$parameter' AND (datei = '$id' OR $id = 0) GROUP by datei");
+        $dateien = $this->app->DB->SelectArr("SELECT datei FROM datei_stichwoerter WHERE subjekt LIKE '$subjekt' AND objekt LIKE '$objekt' AND parameter='$parameter' AND (datei = '$id' OR $id = 0) AND ($condition) GROUP by datei");
         if(empty($dateien)) {
           return null;
         }
@@ -37212,13 +37190,13 @@ function Firmendaten($field,$projekt="")
         }
       }
 
-      function GetDateiSubjektObjekt($subjekt,$objekt,$parameter,string $dateiname = '')
+      function GetDateiSubjektObjekt($subjekt,$objekt,$parameter,string $dateiname = '', string $condition = "1")
       {
         if (!empty($dateiname)) {
             $dateiname = $this->app->DB->real_escape_string($dateiname);
-            $sql = "SELECT DISTINCT dv.datei FROM datei_stichwoerter INNER JOIN datei d on d.id = datei INNER JOIN datei_version dv ON dv.datei = d.id WHERE subjekt LIKE '$subjekt' AND objekt LIKE '$objekt' AND parameter='$parameter' AND dateiname LIKE '".$dateiname."' AND d.geloescht <> 1 ORDER BY dv.version DESC";
+            $sql = "SELECT DISTINCT dv.datei FROM datei_stichwoerter INNER JOIN datei d on d.id = datei INNER JOIN datei_version dv ON dv.datei = d.id WHERE subjekt LIKE '$subjekt' AND objekt LIKE '$objekt' AND parameter='$parameter' AND dateiname LIKE '".$dateiname."' AND d.geloescht <> 1 AND ($condition) GROUP BY datei ORDER BY dv.version DESC";
         } else {
-            $sql = "SELECT datei FROM datei_stichwoerter INNER JOIN datei d on d.id = datei WHERE subjekt LIKE '$subjekt' AND objekt LIKE '$objekt' AND parameter='$parameter' AND d.geloescht <> 1 GROUP by datei";
+            $sql = "SELECT datei FROM datei_stichwoerter INNER JOIN datei d on d.id = datei WHERE subjekt LIKE '$subjekt' AND objekt LIKE '$objekt' AND parameter='$parameter' AND d.geloescht <> 1 AND ($condition) GROUP BY datei";
         }
         $dateien = $this->app->DB->SelectArr($sql);
         if(empty($dateien)) {
