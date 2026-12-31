@@ -23980,59 +23980,11 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
 
       $this->BriefpapierHintergrundEnable();
 
-      /*
-      // NEU ANLEGEN ODER UPDATE
-      if($typ=="brieffax")
-      {
-      $check = $this->app->DB->Select("SELECT id FROM dokumente_send WHERE text='$text' AND betreff='$betreff' AND geloescht=0 AND versendet=0 ORDER by id DESC LIMIT 1");
-      } else {
-      $check = $this->app->DB->Select("SELECT id FROM dokumente_send WHERE dokument='$typ' AND parameter='$id' AND geloescht=0 AND versendet=0 ORDER by id DESC LIMIT 1"); // GEHT bei BE RE LS
-      }
-       */
-
-      //Datei anlegen
-
+      //Dateien anlegen
       if($this->Firmendaten("belegeinanhang")=="1") {
-        $fileid = $this->CreateDateiWithStichwort($Brief->filename,$module,"","",$tmpfile,$this->app->User->GetName() ,$typ,$typ,$id, "",false);
-      /*$fileid = $this->CreateDatei($Brief->filename,$module,"","",$tmpfile,$this->app->User->GetName());
-
-      $this->AddDateiStichwort($fileid,$typ,$typ,$id,$without_log=false);*/
-      }
-
-      if(is_numeric($check) && $check >0)
-      {
-        /*
-           if($typ=="brieffax")
-           {
-        // das dokument gibt es so bereits 1:1 hier braucht man nichts machen
-        //echo "DAS DOKUMENT GIBT ES UNVERSENDET SO";
-        $this->app->DB->Update("UPDATE dokumente_send SET versendet=1 WHERE id='$check' LIMIT 1");
-        }
-        else
-        {
-        $this->app->DB->Update("UPDATE dokumente_send SET betreff='$betreff', text='$text',versendet=1 WHERE dokument='$typ' AND parameter='$id' AND geloescht=0 AND versendet=0 LIMIT 1");  // GEHT bei RE, LS ..
-        }
-         */
-      } else {
-        if($typ=="brieffax")
-        {
-          $this->app->DB->Insert("INSERT INTO dokumente_send
-              (id,dokument,zeit,bearbeiter,adresse,parameter,art,betreff,text,projekt,ansprechpartner,versendet,dateiid) VALUES ('','$typ',NOW(),'".$this->app->User->GetName()."',
-                '$adresse','$parameter','$art','$betreff','$text','$projekt','$ansprechpartner',1,'$fileid')");
-          $tmpid = $this->app->DB->GetInsertID();
-          $this->app->DB->Update("UPDATE dokumente_send SET parameter='$tmpid' WHERE id='$tmpid' LIMIT 1");
-          //echo "INSERT brieffax dokument";
-        } else {
-          //echo "anlegen begleitschreiben RE, LS";
-          //TODO ANSPRECHPARTNER
-          if($weitereadressids == ''){
-            $this->app->DB->Insert("INSERT INTO dokumente_send
-              (id,dokument,zeit,bearbeiter,adresse,parameter,art,betreff,text,projekt,ansprechpartner,versendet,dateiid) VALUES ('','$typ',NOW(),'".$this->app->User->GetName()."',
-                '$adresse','$id','$art','$betreff','$text','$projekt','$ansprechpartner',1,'$fileid')");
-            $tmpid = $this->app->DB->GetInsertID();
+          foreach ($tmpfile as $tmpfile_entry) {
+              $fileid = $this->CreateDateiWithStichwort(pathinfo($tmpfile_entry, PATHINFO_BASENAME),$module,"","",$tmpfile_entry,$this->app->User->GetName() ,$typ,$typ,$id, "",false);
           }
-        }
-
       }
 
       if($ret == "")
