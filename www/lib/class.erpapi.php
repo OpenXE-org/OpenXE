@@ -37119,7 +37119,7 @@ function Firmendaten($field,$projekt="")
 
       function GetDateiSubjektObjektDateiname($subjekt,$objekt,$parameter,$prefix="",$id = 0, string $condition = "1")
       {
-        $dateien = $this->app->DB->SelectArr("SELECT datei FROM datei_stichwoerter WHERE subjekt LIKE '$subjekt' AND objekt LIKE '$objekt' AND parameter='$parameter' AND (datei = '$id' OR $id = 0) AND ($condition) GROUP by datei");
+        $dateien = $this->app->DB->SelectArr("SELECT datei FROM datei_stichwoerter INNER JOIN datei d on d.id = datei WHERE subjekt LIKE '$subjekt' AND objekt LIKE '$objekt' AND parameter='$parameter' AND (datei = '$id' OR $id = 0) AND d.geloescht <> 1 AND ($condition) GROUP by datei");
         if(empty($dateien)) {
           return null;
         }
