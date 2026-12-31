@@ -3977,6 +3977,8 @@ title: 'Abschicken',
     $text = str_replace('{FIRMA}',$this->Firmendaten("name"),$text);
     if($type === 'rechnung' && !empty($result[0]['belegnr'])) {
       $text = str_replace('{RECHNUNG}',$result[0]['belegnr'], $text);
+      $text = str_replace('{XMLRECHNUNG}',(int) $this->GetXMLRechnungstypenDoctypeFromDBValueIsXML($result[0]['xmlrechnung']), $text);
+      $text = str_replace('{PDFRECHNUNG}',(int) $this->GetXMLRechnungstypFromDBValueHasPDF($result[0]['xmlrechnung']), $text);
     }
     if($result[0]['projekt'] > 0){
       $projektArr = $this->app->DB->SelectRow("SELECT abkuerzung, name FROM projekt WHERE id='" . $result[0]['projekt'] . "' LIMIT 1");
