@@ -1421,7 +1421,6 @@ class Auftrag extends GenAuftrag
     $freigabe = '';
     if($status==='angelegt' || $status=='') {
       $freigabe = "<option value=\"freigabe\">Auftrag freigeben</option>";
-      $freigabe .= "<option value=\"freigabemail\">Auftrag freigeben + AB per Mail</option>";
     }
 
     $proformapopup = '';
@@ -1599,8 +1598,6 @@ class Auftrag extends GenAuftrag
           case 'alsfreigegeben': if(!confirm('Wirklich als freigegeben markieren?')) return document.getElementById('aktion$prefix').selectedIndex = 0; else window.location.href='index.php?module=auftrag&action=alsfreigegeben&id=%value%&alsfreigegeben=%value%'; break;
           $menueinlagern
           $menuauslagern
-
-          case 'freigabemail':  window.location.href='index.php?module=auftrag&action=freigabe&id=%value%&freigabe=%value%&cmd=mail'; break;
           $zertifikatcase
           $menushopupdate
           $casecustom
