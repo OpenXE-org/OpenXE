@@ -23982,6 +23982,10 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
 
       $this->BriefpapierHintergrundEnable();
 
+      if (!is_array($tmpfile)) {
+          $tmpfile = array($tmpfile);
+      }
+
       //Dateien anlegen
       if($this->Firmendaten("belegeinanhang")=="1") {
           foreach ($tmpfile as $tmpfile_entry) {
@@ -24210,10 +24214,6 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
       $this->DokumentSendShow($parsetarget,$typ,$id,$adresse,$tmpfile,$popup,$projekt);
     }
     // temp datei wieder loeschen
-
-    if (!is_array($tmpfile)) {
-        $tmpfile = array($tmpfile);
-    }
 
     foreach ($tmpfile as $tmpfile_entry) {
         if(@is_file($tmpfile_entry))unlink($tmpfile_entry);
