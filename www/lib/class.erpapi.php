@@ -23987,6 +23987,13 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
 
       if($ret == "")
       {
+        // Eintrag für Historie
+        // Hinweis: Die Datei wird hier mit 0 geschrieben, da weiter oben nicht verfügbar, ggf. noch erweitern als Rückgabewert von ArchiviereDocument() bzw. ID von XMLRechnung
+        // Hat bisher auch nicht richtig funktioniert
+        $this->app->DB->Insert("INSERT INTO dokumente_send
+            (id,dokument,zeit,bearbeiter,adresse,parameter,art,betreff,text,projekt,ansprechpartner,versendet,dateiid) VALUES ('','$typ',NOW(),'".$this->app->User->GetName()."',
+            '$adresse','$id','$art','$betreff','$text','$projekt','$ansprechpartner',1,'0')");
+
         if(!$intern)$this->app->Tpl->Set($parsetarget,"<div class=\"info\">Dokument wurde erfolgreich versendet</div>");
 
         if ($art == 'email') {
