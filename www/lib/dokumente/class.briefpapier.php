@@ -824,7 +824,7 @@ class Briefpapier extends SuperFPDF {
       }
 
 
-      $tmp[0]['anrede'] = $this->app->DB->Select("SELECT anrede FROM adresse WHERE id='".$tmp[0]['id']."' LIMIT 1");
+      $tmp[0]['anrede'] = $this->app->DB->Select("SELECT anschreiben FROM adresse WHERE id='".$tmp[0]['id']."' LIMIT 1");
       $check = $this->app->DB->Select("SELECT bezeichnung FROM adresse_typ WHERE type='".$tmp[0]['anrede']."' LIMIT 1");
 
       if($check!=''){
