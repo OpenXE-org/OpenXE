@@ -23603,15 +23603,6 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
       {
         // sende
         $xmlrechnung = $this->app->DB->Select("SELECT xmlrechnung FROM rechnung WHERE id ='".$id."' LIMIT 1");
-        if ($this->GetXMLRechnungstypenDoctypeFromDBValueIsXML($xmlrechnung)) {
-            $xmlrechnungresult = $this->app->erp->GetXMLRechnung($id);
-            if ($xmlrechnungresult['success']) {
-                $fileid = $this->RechnungArchivieren($id);
-                $tmpfile = $this->GetDateiSubjektObjektDateiname('rechnung','rechnung',$id,id: $fileid);
-            } else {
-                throw new exception('XML-Rechnung fehlgeschlagen (Rechnung ' . $xmlrechnungresult['belegnr'] . '): ' . implode('; ', $xmlrechnungresult['errors']));
-            }
-        }
         if ($this->GetXMLRechnungstypFromDBValueHasPDF($xmlrechnung)) {
             $this->app->erp->BriefpapierHintergrunddisable = !$this->app->erp->BriefpapierHintergrunddisable;
             if(class_exists('RechnungPDFCustom'))
@@ -23630,9 +23621,9 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
               }
             }
 
-            $tmpfile_pdf = $Brief->displayTMP();
+            $tmpfile = $Brief->displayTMP();
             $Brief->ArchiviereDocument(true);
-            unlink($tmpfile_pdf);
+            unlink($tmpfile);
             $this->app->erp->BriefpapierHintergrunddisable = !$this->app->erp->BriefpapierHintergrunddisable;
             if(class_exists('RechnungPDFCustom'))
             {
@@ -23641,10 +23632,11 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
               $Brief = new RechnungPDF($this->app,$projektbriefpapier);
             }
             $Brief->GetRechnung($id);
-            $tmpfile_pdf = $Brief->displayTMP();
+            $tmpfile = $Brief->displayTMP();
             $Brief->ArchiviereDocument(true);
             if(isset($sammelpdf))
             {
+              unlink($tmpfile);
               if(class_exists('RechnungPDFCustom'))
               {
                 $Brief = new RechnungPDFCustom($this->app,$projektbriefpapier);
@@ -23656,13 +23648,18 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
               {
                 $Brief->AddPDF($dat);
               }
-              $tmpfile[] = $Brief->displayTMP(); // Array on purpose
-            } else {
-               $tmpfile[] = $tmpfile_pdf;
+              $tmpfile = $Brief->displayTMP();
             }
         }
-        //$Brief->ArchiviereDocument();
-
+        if ($this->GetXMLRechnungstypenDoctypeFromDBValueIsXML($xmlrechnung)) {
+            $xmlrechnungresult = $this->app->erp->GetXMLRechnung($id);
+            if ($xmlrechnungresult['success']) {
+                $fileid = $this->RechnungArchivieren($id);
+                $tmpfile_array = $this->GetDateiSubjektObjektDateiname('rechnung','rechnung',$id,id: $fileid);
+            } else {
+                throw new exception('XML-Rechnung fehlgeschlagen (Rechnung ' . $xmlrechnungresult['belegnr'] . '): ' . implode('; ', $xmlrechnungresult['errors']));
+            }
+        }
       }
 
       // eigentliches dokument
@@ -23822,9 +23819,6 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
         }
       }
 
-
-
-
       // eigentliches dokument
       if($typ=="produktion")
       {
@@ -23939,19 +23933,21 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
       else
       {
         $this->RunHook('DokumentMask', 5, $typ, $id, $tmpfile, $sammelpdf, $art);
-        if(is_array($tmpfile))
-        {
-          if(isset($tmpbrief) && $tmpbrief)
-          {
-            $dateien = array($tmpbrief);
-            foreach($tmpfile as $v)$dateien[] = $v;
-          }else{
-            $dateien = $tmpfile;
-          }
-        }else{
-          $dateien = array($tmpbrief,$tmpfile);
+        $dateien = array();
+        if (!empty($tmpbrief)) {
+            $dateien[] = $tmpbrief;
         }
-        if(isset($_dateien))foreach ($_dateien as $dat)if($dat)$dateien[] = $dat;
+        if (!empty($tmpfile)) {
+            $dateien[] = $tmpfile;
+        }
+        if (!empty($tmpfile_array)) {
+            $dateien = array_merge($dateien, $tmpfile_array);
+        }
+        if (isset($_dateien)) {
+            foreach ($_dateien as $dat) {
+                if($dat)$dateien[] = $dat;
+            }
+        }
       }
     }
 
@@ -23982,14 +23978,10 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
 
       $this->BriefpapierHintergrundEnable();
 
-      if (!is_array($tmpfile)) {
-          $tmpfile = array($tmpfile);
-      }
-
       //Dateien anlegen
       if($this->Firmendaten("belegeinanhang")=="1") {
-          foreach ($tmpfile as $tmpfile_entry) {
-              $fileid = $this->CreateDateiWithStichwort(pathinfo($tmpfile_entry, PATHINFO_BASENAME),$module,"","",$tmpfile_entry,$this->app->User->GetName() ,$typ,$typ,$id, "",false);
+          foreach ($dateien as $datei) {
+              $fileid = $this->CreateDateiWithStichwort(pathinfo($datei, PATHINFO_BASENAME),$module,"","",$datei,$this->app->User->GetName() ,$typ,$typ,$id, "",false);
           }
       }
 
@@ -24201,11 +24193,9 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
 
       //$this->app->Tpl->Set(ANSPRECHPARTNER,$tmp_name." <".$tmp_mail.">");
 
-
       $this->app->Tpl->Set('ANSPRECHPARTNER',$this->GetAdresseMail($adresse,$id,$typ));
       $this->app->Tpl->Set('SELECTUNSICHTBAR', '');
       $this->app->Tpl->Set('MANUELLUNSICHTBAR', 'display:none;');
-
 
       //$this->app->YUI->AutoComplete('ansprechpartner', 'emailname');
       $this->app->YUI->AutoComplete('projekt', 'projektname',1);
@@ -24215,10 +24205,9 @@ function ChargenMHDAuslagern($artikel, $menge, $lagerplatztyp, $lpid,$typ,$wert,
     }
     // temp datei wieder loeschen
 
-    foreach ($tmpfile as $tmpfile_entry) {
-        if(@is_file($tmpfile_entry))unlink($tmpfile_entry);
+    foreach ($dateien as $datei) {
+        if(@is_file($datei))unlink($datei);
     }
-    if(@is_file($tmpbrief))unlink($tmpbrief);
   }
 
   function GetAdresseMail($adresse,$id="",$tabelle="") {
